@@ -1,0 +1,68 @@
+export type EndpointType = 'responses' | 'chat/completions' | 'completions';
+
+export type CsvRow = Record<string, string>;
+
+export type PromptPreset = {
+  id: string;
+  label: string;
+  value: string;
+};
+
+export type FormatterPreset = {
+  id: string;
+  label: string;
+  description: string;
+  template: string;
+};
+
+export type LogLevel = 'info' | 'success' | 'warn' | 'error';
+
+export type ProcessLog = {
+  id: string;
+  at: string;
+  level: LogLevel;
+  message: string;
+};
+
+export type RowResult = {
+  responseText: string;
+  thinkingText: string;
+  raw: unknown;
+};
+
+export type ProcessingState = 'idle' | 'running' | 'paused' | 'cancelled' | 'completed' | 'error';
+
+export type ModelInfo = {
+  id: string;
+  object?: string;
+  owned_by?: string;
+};
+
+export type InferenceConfig = {
+  baseUrl: string;
+  apiKey: string;
+  endpoint: EndpointType;
+  model: string;
+  timeoutMs: number;
+  temperature: number;
+  maxOutputTokens: number;
+  reasoningEffort: 'low' | 'medium' | 'high';
+  maxRetries: number;
+  stopOnError: boolean;
+};
+
+export type ProcessingStats = {
+  processed: number;
+  success: number;
+  failed: number;
+  total: number;
+  currentRowIndex: number | null;
+};
+
+export type CurrentActivity = {
+  rowIndex: number | null;
+  prompt: string;
+  thinking: string;
+  response: string;
+  error: string;
+};
