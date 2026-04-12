@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { exportCsv, parseCsvFile } from './lib/csv';
-import { fetchModels, inferSingleRow } from './lib/llm';
-import { renderPromptTemplate } from './lib/template';
-import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from './data/presets';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { exportCsv, parseCsvFile } from "./lib/csv";
+import { fetchModels, inferSingleRow } from "./lib/llm";
+import { renderPromptTemplate } from "./lib/template";
+import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "./data/presets";
 import type {
   CsvRow,
   CurrentActivity,
@@ -12,55 +12,66 @@ import type {
   ProcessLog,
   ProcessingState,
   ProcessingStats,
-} from './types';
+} from "./types";
 
 const ENV_DEFAULTS = {
-  baseUrl: import.meta.env.VITE_LLM_BASE_URL || 'http://127.0.0.1:1234',
-  endpoint: (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) || 'responses',
-  model: import.meta.env.VITE_LLM_MODEL || '',
-  apiKey: import.meta.env.VITE_LLM_API_KEY || '',
+  baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234",
+  endpoint:
+    (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) ||
+    "responses",
+  model: import.meta.env.VITE_LLM_MODEL || "",
+  apiKey: import.meta.env.VITE_LLM_API_KEY || "",
   timeoutMs: Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
 };
 
-const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT_PRESETS[0]?.value ?? '';
-const DEFAULT_TEMPLATE = FORMATTER_PRESETS[0]?.template ?? '{{selected_labelled}}';
+const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT_PRESETS[0]?.value ?? "";
+const DEFAULT_TEMPLATE =
+  FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
 const RECENT_LOG_LIMIT = 300;
 const PREVIEW_ROW_LIMIT = 25;
-const endpointOptions: EndpointType[] = ['responses', 'chat/completions', 'completions'];
+const endpointOptions: EndpointType[] = [
+  "responses",
+  "chat/completions",
+  "completions",
+];
 
 const createInitialConfig = (): InferenceConfig => ({
   baseUrl: ENV_DEFAULTS.baseUrl,
   apiKey: ENV_DEFAULTS.apiKey,
   endpoint: ENV_DEFAULTS.endpoint,
   model: ENV_DEFAULTS.model,
-  timeoutMs: Number.isFinite(ENV_DEFAULTS.timeoutMs) ? ENV_DEFAULTS.timeoutMs : 120000,
+  timeoutMs: Number.isFinite(ENV_DEFAULTS.timeoutMs)
+    ? ENV_DEFAULTS.timeoutMs
+    : 120000,
   temperature: 0.2,
   maxOutputTokens: 1024,
-  reasoningEffort: 'medium',
+  reasoningEffort: "medium",
   maxRetries: 1,
   stopOnError: false,
 });
 
 const createInitialActivity = (): CurrentActivity => ({
   rowIndex: null,
-  prompt: '',
-  thinking: '',
-  response: '',
-  error: '',
+  prompt: "",
+  thinking: "",
+  response: "",
+  error: "",
 });
 
 const formatNow = () => new Date().toLocaleTimeString();
-const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => window.setTimeout(resolve, ms));
 const toLogId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-const clampNumber = (value: number, fallback: number, min = 0) => (Number.isFinite(value) && value >= min ? value : fallback);
+const clampNumber = (value: number, fallback: number, min = 0) =>
+  Number.isFinite(value) && value >= min ? value : fallback;
 
 export default function App() {
   const [config, setConfig] = useState<InferenceConfig>(createInitialConfig);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelsError, setModelsError] = useState('');
+  const [modelsError, setModelsError] = useState("");
 
-  const [fileName, setFileName] = useState('');
+  const [fileName, setFileName] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
@@ -68,10 +79,15 @@ export default function App() {
 
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [promptTemplate, setPromptTemplate] = useState(DEFAULT_TEMPLATE);
-  const [systemPresetId, setSystemPresetId] = useState(SYSTEM_PROMPT_PRESETS[0]?.id ?? '');
-  const [formatterPresetId, setFormatterPresetId] = useState(FORMATTER_PRESETS[0]?.id ?? '');
+  const [systemPresetId, setSystemPresetId] = useState(
+    SYSTEM_PROMPT_PRESETS[0]?.id ?? "",
+  );
+  const [formatterPresetId, setFormatterPresetId] = useState(
+    FORMATTER_PRESETS[0]?.id ?? "",
+  );
 
-  const [processingState, setProcessingState] = useState<ProcessingState>('idle');
+  const [processingState, setProcessingState] =
+    useState<ProcessingState>("idle");
   const [stats, setStats] = useState<ProcessingStats>({
     processed: 0,
     success: 0,
@@ -79,31 +95,42 @@ export default function App() {
     total: 0,
     currentRowIndex: null,
   });
-  const [activity, setActivity] = useState<CurrentActivity>(createInitialActivity);
+  const [activity, setActivity] = useState<CurrentActivity>(
+    createInitialActivity,
+  );
   const [logs, setLogs] = useState<ProcessLog[]>([]);
-  const [globalError, setGlobalError] = useState('');
+  const [globalError, setGlobalError] = useState("");
   const [dragActive, setDragActive] = useState(false);
 
   const shouldPauseRef = useRef(false);
   const shouldCancelRef = useRef(false);
   const runningRef = useRef(false);
 
-  const responseColumnExists = useMemo(() => headers.includes('response'), [headers]);
+  const responseColumnExists = useMemo(
+    () => headers.includes("response"),
+    [headers],
+  );
 
   const previewRows = useMemo(() => rows.slice(0, PREVIEW_ROW_LIMIT), [rows]);
 
-  const addLog = useCallback((message: string, level: ProcessLog['level'] = 'info') => {
-    setLogs((current) => {
-      const next = [{ id: toLogId(), at: formatNow(), level, message }, ...current];
-      return next.slice(0, RECENT_LOG_LIMIT);
-    });
-  }, []);
+  const addLog = useCallback(
+    (message: string, level: ProcessLog["level"] = "info") => {
+      setLogs((current) => {
+        const next = [
+          { id: toLogId(), at: formatNow(), level, message },
+          ...current,
+        ];
+        return next.slice(0, RECENT_LOG_LIMIT);
+      });
+    },
+    [],
+  );
 
   const resetProcessingState = useCallback(() => {
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
     runningRef.current = false;
-    setProcessingState('idle');
+    setProcessingState("idle");
     setStats((current) => ({ ...current, currentRowIndex: null }));
     setActivity((current) => ({ ...current, rowIndex: null }));
   }, []);
@@ -117,25 +144,36 @@ export default function App() {
       apiKey: ENV_DEFAULTS.apiKey,
       timeoutMs: ENV_DEFAULTS.timeoutMs,
     }));
-    addLog('Loaded inference defaults from Vite environment variables.', 'success');
+    addLog(
+      "Loaded inference defaults from Vite environment variables.",
+      "success",
+    );
   }, [addLog]);
 
   const refreshModels = useCallback(async () => {
     setModelsLoading(true);
-    setModelsError('');
+    setModelsError("");
 
     try {
-      const foundModels = await fetchModels(config.baseUrl, config.apiKey, config.timeoutMs);
+      const foundModels = await fetchModels(
+        config.baseUrl,
+        config.apiKey,
+        config.timeoutMs,
+      );
       setModels(foundModels);
       setConfig((current) => {
         if (current.model || !foundModels[0]?.id) return current;
         return { ...current, model: foundModels[0].id };
       });
-      addLog(`Fetched ${foundModels.length} model${foundModels.length === 1 ? '' : 's'}.`, 'success');
+      addLog(
+        `Fetched ${foundModels.length} model${foundModels.length === 1 ? "" : "s"}.`,
+        "success",
+      );
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown model fetch error.';
+      const message =
+        error instanceof Error ? error.message : "Unknown model fetch error.";
       setModelsError(message);
-      addLog(message, 'error');
+      addLog(message, "error");
     } finally {
       setModelsLoading(false);
     }
@@ -148,22 +186,26 @@ export default function App() {
   const handleParsedCsv = useCallback(
     async (file: File) => {
       resetProcessingState();
-      setGlobalError('');
+      setGlobalError("");
       setActivity(createInitialActivity());
 
       try {
         const parsed = await parseCsvFile(file);
         const nextRows = parsed.rows.map((row) => ({
           ...row,
-          response: row.response ?? '',
+          response: row.response ?? "",
         }));
-        const nextHeaders = parsed.headers.includes('response') ? parsed.headers : [...parsed.headers, 'response'];
-        const selectableHeaders = parsed.headers.filter((header) => header !== 'response');
+        const nextHeaders = parsed.headers.includes("response")
+          ? parsed.headers
+          : [...parsed.headers, "response"];
+        const selectableHeaders = parsed.headers.filter(
+          (header) => header !== "response",
+        );
 
         setFileName(file.name);
         setHeaders(nextHeaders);
         setRows(nextRows);
-        setSelectedColumns(selectableHeaders);
+        setSelectedColumns([]);
         setCsvWarnings(parsed.warnings);
         setStats({
           processed: 0,
@@ -173,17 +215,24 @@ export default function App() {
           currentRowIndex: null,
         });
 
-        addLog(`Loaded ${file.name} with ${nextRows.length} row${nextRows.length === 1 ? '' : 's'}.`, 'success');
+        addLog(
+          `Loaded ${file.name} with ${nextRows.length} row${nextRows.length === 1 ? "" : "s"}.`,
+          "success",
+        );
         if (parsed.warnings.length > 0) {
-          parsed.warnings.forEach((warning) => addLog(warning, 'warn'));
+          parsed.warnings.forEach((warning) => addLog(warning, "warn"));
         }
-        if (parsed.headers.includes('response')) {
-          addLog('Input CSV already contains a response column. Existing values will be reused and can be overwritten.', 'warn');
+        if (parsed.headers.includes("response")) {
+          addLog(
+            "Input CSV already contains a response column. Existing values will be reused and can be overwritten.",
+            "warn",
+          );
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown CSV parse error.';
+        const message =
+          error instanceof Error ? error.message : "Unknown CSV parse error.";
         setGlobalError(message);
-        addLog(message, 'error');
+        addLog(message, "error");
       }
     },
     [addLog, resetProcessingState],
@@ -194,7 +243,7 @@ export default function App() {
       const file = event.target.files?.[0];
       if (!file) return;
       await handleParsedCsv(file);
-      event.target.value = '';
+      event.target.value = "";
     },
     [handleParsedCsv],
   );
@@ -212,47 +261,66 @@ export default function App() {
 
   const toggleSelectedColumn = useCallback((column: string) => {
     setSelectedColumns((current) =>
-      current.includes(column) ? current.filter((item) => item !== column) : [...current, column],
+      current.includes(column)
+        ? current.filter((item) => item !== column)
+        : [...current, column],
     );
   }, []);
 
   const updateResponseCell = useCallback((rowIndex: number, value: string) => {
-    setRows((current) => current.map((row, index) => (index === rowIndex ? { ...row, response: value } : row)));
+    setRows((current) =>
+      current.map((row, index) =>
+        index === rowIndex ? { ...row, response: value } : row,
+      ),
+    );
   }, []);
 
   const clearResponses = useCallback(() => {
-    setRows((current) => current.map((row) => ({ ...row, response: '' })));
-    setStats((current) => ({ ...current, processed: 0, success: 0, failed: 0, currentRowIndex: null }));
+    setRows((current) => current.map((row) => ({ ...row, response: "" })));
+    setStats((current) => ({
+      ...current,
+      processed: 0,
+      success: 0,
+      failed: 0,
+      currentRowIndex: null,
+    }));
     setActivity(createInitialActivity());
     setLogs([]);
-    setGlobalError('');
+    setGlobalError("");
     resetProcessingState();
   }, [resetProcessingState]);
 
   const validateBeforeRun = useCallback(() => {
-    if (rows.length === 0) return 'Load a CSV before starting processing.';
-    if (selectedColumns.length === 0) return 'Select at least one input column.';
-    if (!config.baseUrl.trim()) return 'Base URL is required.';
-    if (!config.model.trim()) return 'Select or enter a model.';
-    if (!promptTemplate.trim()) return 'Prompt template cannot be empty.';
-    return '';
-  }, [config.baseUrl, config.model, promptTemplate, rows.length, selectedColumns.length]);
+    if (rows.length === 0) return "Load a CSV before starting processing.";
+    if (selectedColumns.length === 0)
+      return "Select at least one input column.";
+    if (!config.baseUrl.trim()) return "Base URL is required.";
+    if (!config.model.trim()) return "Select or enter a model.";
+    if (!promptTemplate.trim()) return "Prompt template cannot be empty.";
+    return "";
+  }, [
+    config.baseUrl,
+    config.model,
+    promptTemplate,
+    rows.length,
+    selectedColumns.length,
+  ]);
 
   const processRows = useCallback(async () => {
     const validationError = validateBeforeRun();
     if (validationError) {
       setGlobalError(validationError);
-      addLog(validationError, 'error');
+      addLog(validationError, "error");
       return;
     }
 
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
     runningRef.current = true;
-    setGlobalError('');
-    setProcessingState('running');
+    setGlobalError("");
+    setProcessingState("running");
     setStats((current) => ({ ...current, total: rows.length }));
-    addLog('Processing started.', 'info');
+    addLog("Processing started.", "info");
 
     let processed = 0;
     let success = 0;
@@ -261,39 +329,59 @@ export default function App() {
     for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
       if (shouldCancelRef.current) {
         runningRef.current = false;
-        setProcessingState('cancelled');
-        setStats((current) => ({ ...current, processed, success, failed, currentRowIndex: null }));
-        setActivity((current) => ({ ...current, rowIndex: null, error: 'Cancelled by user.' }));
-        addLog('Processing cancelled.', 'warn');
+        setProcessingState("cancelled");
+        setStats((current) => ({
+          ...current,
+          processed,
+          success,
+          failed,
+          currentRowIndex: null,
+        }));
+        setActivity((current) => ({
+          ...current,
+          rowIndex: null,
+          error: "Cancelled by user.",
+        }));
+        addLog("Processing cancelled.", "warn");
         return;
       }
 
       while (shouldPauseRef.current) {
         runningRef.current = false;
-        setProcessingState('paused');
+        setProcessingState("paused");
         await sleep(120);
         if (shouldCancelRef.current) break;
       }
 
       if (shouldCancelRef.current) {
         runningRef.current = false;
-        setProcessingState('cancelled');
-        setStats((current) => ({ ...current, processed, success, failed, currentRowIndex: null }));
-        setActivity((current) => ({ ...current, rowIndex: null, error: 'Cancelled by user.' }));
-        addLog('Processing cancelled.', 'warn');
+        setProcessingState("cancelled");
+        setStats((current) => ({
+          ...current,
+          processed,
+          success,
+          failed,
+          currentRowIndex: null,
+        }));
+        setActivity((current) => ({
+          ...current,
+          rowIndex: null,
+          error: "Cancelled by user.",
+        }));
+        addLog("Processing cancelled.", "warn");
         return;
       }
 
       runningRef.current = true;
-      setProcessingState('running');
+      setProcessingState("running");
 
       const row = rows[rowIndex];
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
-      setActivity({ rowIndex, prompt, thinking: '', response: '', error: '' });
+      setActivity({ rowIndex, prompt, thinking: "", response: "", error: "" });
       setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
-      addLog(`Row ${rowIndex + 1}/${rows.length}: sending request.`, 'info');
+      addLog(`Row ${rowIndex + 1}/${rows.length}: sending request.`, "info");
 
-      let lastError = '';
+      let lastError = "";
       let resolved = false;
 
       for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
@@ -325,16 +413,26 @@ export default function App() {
             prompt,
             thinking: result.thinkingText,
             response: result.responseText,
-            error: '',
+            error: "",
           });
-          addLog(`Row ${rowIndex + 1}/${rows.length}: success.`, 'success');
+          addLog(`Row ${rowIndex + 1}/${rows.length}: success.`, "success");
           break;
         } catch (error) {
-          lastError = error instanceof Error ? error.message : 'Unknown inference error.';
-          setActivity({ rowIndex, prompt, thinking: '', response: '', error: lastError });
+          lastError =
+            error instanceof Error ? error.message : "Unknown inference error.";
+          setActivity({
+            rowIndex,
+            prompt,
+            thinking: "",
+            response: "",
+            error: lastError,
+          });
 
           if (attempt < config.maxRetries) {
-            addLog(`Row ${rowIndex + 1}/${rows.length}: retry ${attempt + 1} after error: ${lastError}`, 'warn');
+            addLog(
+              `Row ${rowIndex + 1}/${rows.length}: retry ${attempt + 1} after error: ${lastError}`,
+              "warn",
+            );
             await sleep(400);
           }
         }
@@ -350,10 +448,13 @@ export default function App() {
           failed,
           currentRowIndex: rowIndex,
         }));
-        addLog(`Row ${rowIndex + 1}/${rows.length}: failed. ${lastError}`, 'error');
+        addLog(
+          `Row ${rowIndex + 1}/${rows.length}: failed. ${lastError}`,
+          "error",
+        );
         if (config.stopOnError) {
           runningRef.current = false;
-          setProcessingState('error');
+          setProcessingState("error");
           setGlobalError(lastError);
           return;
         }
@@ -361,65 +462,91 @@ export default function App() {
     }
 
     runningRef.current = false;
-    setProcessingState('completed');
-    setStats((current) => ({ ...current, processed, success, failed, currentRowIndex: null }));
+    setProcessingState("completed");
+    setStats((current) => ({
+      ...current,
+      processed,
+      success,
+      failed,
+      currentRowIndex: null,
+    }));
     setActivity((current) => ({ ...current, rowIndex: null }));
-    addLog('Processing completed.', 'success');
-  }, [addLog, config, promptTemplate, rows, selectedColumns, systemPrompt, validateBeforeRun]);
+    addLog("Processing completed.", "success");
+  }, [
+    addLog,
+    config,
+    promptTemplate,
+    rows,
+    selectedColumns,
+    systemPrompt,
+    validateBeforeRun,
+  ]);
 
   const handleStart = useCallback(async () => {
-    if (processingState === 'running') return;
-    if (processingState === 'paused') {
+    if (processingState === "running") return;
+    if (processingState === "paused") {
       shouldPauseRef.current = false;
-      setProcessingState('running');
-      addLog('Resumed processing.', 'info');
+      setProcessingState("running");
+      addLog("Resumed processing.", "info");
       return;
     }
     await processRows();
   }, [addLog, processRows, processingState]);
 
   const handlePause = useCallback(() => {
-    if (processingState !== 'running') return;
+    if (processingState !== "running") return;
     shouldPauseRef.current = true;
-    addLog('Pause requested. Current row will finish first.', 'warn');
+    addLog("Pause requested. Current row will finish first.", "warn");
   }, [addLog, processingState]);
 
   const handleCancel = useCallback(() => {
-    if (processingState !== 'running' && processingState !== 'paused') return;
+    if (processingState !== "running" && processingState !== "paused") return;
     shouldCancelRef.current = true;
     shouldPauseRef.current = false;
-    addLog('Cancel requested. Current row will stop at the next safe checkpoint.', 'warn');
+    addLog(
+      "Cancel requested. Current row will stop at the next safe checkpoint.",
+      "warn",
+    );
   }, [addLog, processingState]);
 
   const downloadOutput = useCallback(() => {
     if (rows.length === 0 || headers.length === 0) return;
     const csv = exportCsv(headers, rows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    const baseName = fileName.replace(/\.csv$/i, '') || 'output';
+    const anchor = document.createElement("a");
+    const baseName = fileName.replace(/\.csv$/i, "") || "output";
     anchor.href = url;
     anchor.download = `${baseName}-with-response.csv`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    addLog('Downloaded output CSV.', 'success');
+    addLog("Downloaded output CSV.", "success");
   }, [addLog, fileName, headers, rows]);
 
-  const processedPct = stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0;
+  const processedPct =
+    stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0;
   const remaining = Math.max(stats.total - stats.processed, 0);
-  const selectableColumns = useMemo(() => headers.filter((header) => header !== 'response'), [headers]);
+  const selectableColumns = useMemo(
+    () => headers.filter((header) => header !== "response"),
+    [headers],
+  );
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <div>
           <h1>CSV LLM Processor</h1>
-          <p>Local desktop workflow for row-by-row CSV inference through LM Studio.</p>
+          <p>
+            Local desktop workflow for row-by-row CSV inference through LM
+            Studio.
+          </p>
         </div>
         <div className="status-strip">
-          <span className={`pill state-${processingState}`}>{processingState}</span>
+          <span className={`pill state-${processingState}`}>
+            {processingState}
+          </span>
           <span className="pill">rows {stats.total}</span>
           <span className="pill">done {stats.processed}</span>
           <span className="pill">left {remaining}</span>
@@ -432,11 +559,11 @@ export default function App() {
         <section className="panel stack gap-10">
           <div className="panel-header">
             <h2>Input</h2>
-            <span className="muted mono">{fileName || 'No file loaded'}</span>
+            <span className="muted mono">{fileName || "No file loaded"}</span>
           </div>
 
           <div
-            className={`dropzone ${dragActive ? 'active' : ''}`}
+            className={`dropzone ${dragActive ? "active" : ""}`}
             onDragEnter={(event) => {
               event.preventDefault();
               setDragActive(true);
@@ -456,7 +583,12 @@ export default function App() {
               <span>or use the file picker</span>
             </div>
             <label className="button secondary">
-              <input type="file" accept=".csv,text/csv" onChange={handleFileInput} hidden />
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleFileInput}
+                hidden
+              />
               Select CSV
             </label>
           </div>
@@ -474,11 +606,38 @@ export default function App() {
 
           <div className="panel-header">
             <h2>Columns</h2>
-            <span className="muted mono">selected {selectedColumns.length}</span>
+            <div className="inline-actions">
+              <span className="muted mono">
+                selected {selectedColumns.length}
+              </span>
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => setSelectedColumns(selectableColumns)}
+                disabled={
+                  selectableColumns.length === 0 ||
+                  selectedColumns.length === selectableColumns.length
+                }
+              >
+                Select all
+              </button>
+              <button
+                className="button secondary"
+                type="button"
+                onClick={() => setSelectedColumns([])}
+                disabled={
+                  selectableColumns.length === 0 || selectedColumns.length === 0
+                }
+              >
+                Unselect all
+              </button>
+            </div>
           </div>
 
-          <div className="checkbox-grid">
-            {selectableColumns.length === 0 ? <div className="muted">Load a CSV to choose columns.</div> : null}
+          <div className="checkbox-grid compact-columns">
+            {selectableColumns.length === 0 ? (
+              <div className="muted">Load a CSV to choose columns.</div>
+            ) : null}
             {selectableColumns.map((column) => (
               <label key={column} className="checkbox-item mono">
                 <input
@@ -491,18 +650,31 @@ export default function App() {
             ))}
           </div>
 
-          {responseColumnExists ? <div className="notice info">The output column is fixed as <code>response</code>.</div> : null}
+          {responseColumnExists ? (
+            <div className="notice info">
+              The output column is fixed as <code>response</code>.
+            </div>
+          ) : null}
         </section>
 
         <section className="panel stack gap-10">
           <div className="panel-header">
             <h2>Inference</h2>
             <div className="inline-actions">
-              <button className="button secondary" onClick={applyEnvDefaults} type="button">
+              <button
+                className="button secondary"
+                onClick={applyEnvDefaults}
+                type="button"
+              >
                 Use env
               </button>
-              <button className="button secondary" onClick={() => void refreshModels()} type="button" disabled={modelsLoading}>
-                {modelsLoading ? 'Refreshing…' : 'Refresh models'}
+              <button
+                className="button secondary"
+                onClick={() => void refreshModels()}
+                type="button"
+                disabled={modelsLoading}
+              >
+                {modelsLoading ? "Refreshing…" : "Refresh models"}
               </button>
             </div>
           </div>
@@ -512,7 +684,12 @@ export default function App() {
               <span>Base URL</span>
               <input
                 value={config.baseUrl}
-                onChange={(event) => setConfig((current) => ({ ...current, baseUrl: event.target.value }))}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    baseUrl: event.target.value,
+                  }))
+                }
                 placeholder="http://127.0.0.1:1234"
               />
             </label>
@@ -539,7 +716,12 @@ export default function App() {
               <input
                 list="model-list"
                 value={config.model}
-                onChange={(event) => setConfig((current) => ({ ...current, model: event.target.value }))}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    model: event.target.value,
+                  }))
+                }
                 placeholder="Choose or type model id"
               />
               <datalist id="model-list">
@@ -553,7 +735,12 @@ export default function App() {
               <input
                 type="password"
                 value={config.apiKey}
-                onChange={(event) => setConfig((current) => ({ ...current, apiKey: event.target.value }))}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    apiKey: event.target.value,
+                  }))
+                }
                 placeholder="Optional"
               />
             </label>
@@ -565,7 +752,11 @@ export default function App() {
                 onChange={(event) =>
                   setConfig((current) => ({
                     ...current,
-                    timeoutMs: clampNumber(Number(event.target.value), current.timeoutMs, 1000),
+                    timeoutMs: clampNumber(
+                      Number(event.target.value),
+                      current.timeoutMs,
+                      1000,
+                    ),
                   }))
                 }
               />
@@ -581,7 +772,10 @@ export default function App() {
                 onChange={(event) =>
                   setConfig((current) => ({
                     ...current,
-                    temperature: clampNumber(Number(event.target.value), current.temperature),
+                    temperature: clampNumber(
+                      Number(event.target.value),
+                      current.temperature,
+                    ),
                   }))
                 }
               />
@@ -595,7 +789,11 @@ export default function App() {
                 onChange={(event) =>
                   setConfig((current) => ({
                     ...current,
-                    maxOutputTokens: clampNumber(Number(event.target.value), current.maxOutputTokens, 1),
+                    maxOutputTokens: clampNumber(
+                      Number(event.target.value),
+                      current.maxOutputTokens,
+                      1,
+                    ),
                   }))
                 }
               />
@@ -607,10 +805,12 @@ export default function App() {
                 onChange={(event) =>
                   setConfig((current) => ({
                     ...current,
-                    reasoningEffort: event.target.value as InferenceConfig['reasoningEffort'],
+                    reasoningEffort: event.target
+                      .value as InferenceConfig["reasoningEffort"],
                   }))
                 }
               >
+                <option value="on">on</option>
                 <option value="low">low</option>
                 <option value="medium">medium</option>
                 <option value="high">high</option>
@@ -626,7 +826,10 @@ export default function App() {
                 onChange={(event) =>
                   setConfig((current) => ({
                     ...current,
-                    maxRetries: clampNumber(Number(event.target.value), current.maxRetries),
+                    maxRetries: clampNumber(
+                      Number(event.target.value),
+                      current.maxRetries,
+                    ),
                   }))
                 }
               />
@@ -637,19 +840,28 @@ export default function App() {
             <input
               type="checkbox"
               checked={config.stopOnError}
-              onChange={(event) => setConfig((current) => ({ ...current, stopOnError: event.target.checked }))}
+              onChange={(event) =>
+                setConfig((current) => ({
+                  ...current,
+                  stopOnError: event.target.checked,
+                }))
+              }
             />
             <span>Stop entire run on first row error</span>
           </label>
 
-          {modelsError ? <div className="notice error">{modelsError}</div> : null}
+          {modelsError ? (
+            <div className="notice error">{modelsError}</div>
+          ) : null}
 
           <div className="panel-header">
             <h2>System prompt</h2>
             <select
               value={systemPresetId}
               onChange={(event) => {
-                const preset = SYSTEM_PROMPT_PRESETS.find((item) => item.id === event.target.value);
+                const preset = SYSTEM_PROMPT_PRESETS.find(
+                  (item) => item.id === event.target.value,
+                );
                 setSystemPresetId(event.target.value);
                 if (preset) setSystemPrompt(preset.value);
               }}
@@ -661,14 +873,20 @@ export default function App() {
               ))}
             </select>
           </div>
-          <textarea value={systemPrompt} onChange={(event) => setSystemPrompt(event.target.value)} rows={7} />
+          <textarea
+            value={systemPrompt}
+            onChange={(event) => setSystemPrompt(event.target.value)}
+            rows={7}
+          />
 
           <div className="panel-header">
             <h2>Prompt template</h2>
             <select
               value={formatterPresetId}
               onChange={(event) => {
-                const preset = FORMATTER_PRESETS.find((item) => item.id === event.target.value);
+                const preset = FORMATTER_PRESETS.find(
+                  (item) => item.id === event.target.value,
+                );
                 setFormatterPresetId(event.target.value);
                 if (preset) setPromptTemplate(preset.template);
               }}
@@ -680,9 +898,16 @@ export default function App() {
               ))}
             </select>
           </div>
-          <textarea value={promptTemplate} onChange={(event) => setPromptTemplate(event.target.value)} rows={10} />
+          <textarea
+            value={promptTemplate}
+            onChange={(event) => setPromptTemplate(event.target.value)}
+            rows={10}
+          />
           <div className="hint mono">
-            Tokens available: {'{{selected_labelled}}'}, {'{{selected_joined}}'}, {'{{selected_json}}'}, {'{{all_labelled}}'}, {'{{all_json}}'}, {'{{selected_columns}}'}, {'{{all_columns}}'}, {'{{row.ColumnName}}'}.
+            Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"}
+            , {"{{selected_json}}"}, {"{{all_labelled}}"}, {"{{all_json}}"},{" "}
+            {"{{selected_columns}}"}, {"{{all_columns}}"},{" "}
+            {"{{row.ColumnName}}"}.
           </div>
         </section>
 
@@ -690,24 +915,54 @@ export default function App() {
           <div className="panel-header">
             <h2>Run</h2>
             <div className="inline-actions">
-              <button className="button primary" onClick={() => void handleStart()} type="button" disabled={processingState === 'running'}>
-                {processingState === 'paused' ? 'Resume' : processingState === 'running' ? 'Running…' : 'Start'}
+              <button
+                className="button primary"
+                onClick={() => void handleStart()}
+                type="button"
+                disabled={processingState === "running"}
+              >
+                {processingState === "paused"
+                  ? "Resume"
+                  : processingState === "running"
+                    ? "Running…"
+                    : "Start"}
               </button>
-              <button className="button secondary" onClick={handlePause} type="button" disabled={processingState !== 'running'}>
+              <button
+                className="button secondary"
+                onClick={handlePause}
+                type="button"
+                disabled={processingState !== "running"}
+              >
                 Pause
               </button>
               <button
                 className="button secondary"
                 onClick={handleCancel}
                 type="button"
-                disabled={processingState !== 'running' && processingState !== 'paused'}
+                disabled={
+                  processingState !== "running" && processingState !== "paused"
+                }
               >
                 Cancel
               </button>
-              <button className="button secondary" onClick={clearResponses} type="button" disabled={rows.length === 0 || processingState === 'running' || processingState === 'paused'}>
+              <button
+                className="button secondary"
+                onClick={clearResponses}
+                type="button"
+                disabled={
+                  rows.length === 0 ||
+                  processingState === "running" ||
+                  processingState === "paused"
+                }
+              >
                 Clear output
               </button>
-              <button className="button primary" onClick={downloadOutput} type="button" disabled={rows.length === 0 || processingState === 'running'}>
+              <button
+                className="button primary"
+                onClick={downloadOutput}
+                type="button"
+                disabled={rows.length === 0 || processingState === "running"}
+              >
                 Download CSV
               </button>
             </div>
@@ -716,40 +971,54 @@ export default function App() {
           <div className="progress-block">
             <div className="progress-meta mono">
               <span>{processedPct}%</span>
-              <span>{stats.processed} / {stats.total}</span>
+              <span>
+                {stats.processed} / {stats.total}
+              </span>
               <span>remaining {remaining}</span>
-              <span>current {stats.currentRowIndex != null ? stats.currentRowIndex + 1 : '-'}</span>
+              <span>
+                current{" "}
+                {stats.currentRowIndex != null
+                  ? stats.currentRowIndex + 1
+                  : "-"}
+              </span>
             </div>
             <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${processedPct}%` }} />
+              <div
+                className="progress-fill"
+                style={{ width: `${processedPct}%` }}
+              />
             </div>
           </div>
 
-          {globalError ? <div className="notice error">{globalError}</div> : null}
+          {globalError ? (
+            <div className="notice error">{globalError}</div>
+          ) : null}
 
           <div className="stack gap-8">
             <div className="panel-header">
               <h2>Live row activity</h2>
               <span className="muted mono">
-                row {activity.rowIndex != null ? activity.rowIndex + 1 : '-'}
+                row {activity.rowIndex != null ? activity.rowIndex + 1 : "-"}
               </span>
             </div>
             <div className="live-grid">
               <div>
                 <div className="section-label">Prompt</div>
-                <pre>{activity.prompt || 'No active row.'}</pre>
+                <pre>{activity.prompt || "No active row."}</pre>
               </div>
               <div>
                 <div className="section-label">Thinking</div>
-                <pre>{activity.thinking || 'No reasoning output captured.'}</pre>
+                <pre>
+                  {activity.thinking || "No reasoning output captured."}
+                </pre>
               </div>
               <div>
                 <div className="section-label">Response</div>
-                <pre>{activity.response || 'No response yet.'}</pre>
+                <pre>{activity.response || "No response yet."}</pre>
               </div>
               <div>
                 <div className="section-label">Error</div>
-                <pre>{activity.error || 'No current error.'}</pre>
+                <pre>{activity.error || "No current error."}</pre>
               </div>
             </div>
           </div>
@@ -759,7 +1028,9 @@ export default function App() {
             <span className="muted mono">recent {logs.length}</span>
           </div>
           <div className="log-list">
-            {logs.length === 0 ? <div className="muted">No log entries yet.</div> : null}
+            {logs.length === 0 ? (
+              <div className="muted">No log entries yet.</div>
+            ) : null}
             {logs.map((entry) => (
               <div key={entry.id} className={`log-item log-${entry.level}`}>
                 <span className="mono">{entry.at}</span>
@@ -773,7 +1044,10 @@ export default function App() {
       <section className="panel preview-panel stack gap-10">
         <div className="panel-header">
           <h2>Preview</h2>
-          <span className="muted mono">showing first {previewRows.length} row{previewRows.length === 1 ? '' : 's'}</span>
+          <span className="muted mono">
+            showing first {previewRows.length} row
+            {previewRows.length === 1 ? "" : "s"}
+          </span>
         </div>
         <div className="table-wrap">
           <table>
@@ -781,7 +1055,10 @@ export default function App() {
               <tr>
                 <th>#</th>
                 {headers.map((header) => (
-                  <th key={header} className={header === 'response' ? 'response-header' : ''}>
+                  <th
+                    key={header}
+                    className={header === "response" ? "response-header" : ""}
+                  >
                     {header}
                   </th>
                 ))}
@@ -800,14 +1077,16 @@ export default function App() {
                   <td className="mono">{rowIndex + 1}</td>
                   {headers.map((header) => (
                     <td key={`${rowIndex}-${header}`}>
-                      {header === 'response' ? (
+                      {header === "response" ? (
                         <textarea
-                          value={row[header] ?? ''}
-                          onChange={(event) => updateResponseCell(rowIndex, event.target.value)}
+                          value={row[header] ?? ""}
+                          onChange={(event) =>
+                            updateResponseCell(rowIndex, event.target.value)
+                          }
                           rows={3}
                         />
                       ) : (
-                        <div className="cell-value">{row[header] ?? ''}</div>
+                        <div className="cell-value">{row[header] ?? ""}</div>
                       )}
                     </td>
                   ))}

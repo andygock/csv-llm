@@ -1,4 +1,4 @@
-export type EndpointType = 'responses' | 'chat/completions' | 'completions';
+export type EndpointType = "responses" | "chat/completions" | "completions";
 
 export type CsvRow = Record<string, string>;
 
@@ -15,7 +15,7 @@ export type FormatterPreset = {
   template: string;
 };
 
-export type LogLevel = 'info' | 'success' | 'warn' | 'error';
+export type LogLevel = "info" | "success" | "warn" | "error";
 
 export type ProcessLog = {
   id: string;
@@ -30,7 +30,13 @@ export type RowResult = {
   raw: unknown;
 };
 
-export type ProcessingState = 'idle' | 'running' | 'paused' | 'cancelled' | 'completed' | 'error';
+export type ProcessingState =
+  | "idle"
+  | "running"
+  | "paused"
+  | "cancelled"
+  | "completed"
+  | "error";
 
 export type ModelInfo = {
   id: string;
@@ -46,7 +52,7 @@ export type InferenceConfig = {
   timeoutMs: number;
   temperature: number;
   maxOutputTokens: number;
-  reasoningEffort: 'low' | 'medium' | 'high';
+  reasoningEffort: "on" | "low" | "medium" | "high";
   maxRetries: number;
   stopOnError: boolean;
 };

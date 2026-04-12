@@ -1,5 +1,12 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   color: #f2f2f2;
   background: #090909;
   line-height: 1.35;
@@ -23,7 +30,7 @@ body,
 }
 
 body {
-  min-width: 1280px;
+  min-width: 0;
 }
 
 button,
@@ -198,23 +205,27 @@ pre,
 
 .checkbox-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: 1fr;
+  gap: 4px;
   max-height: 260px;
   overflow: auto;
+  font-size: 12px;
 }
 
 .checkbox-item,
 .compact-row {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 12px;
+  align-items: center;
+  flex-direction: row;
+  gap: 4px;
+  font-size: 11px;
+  padding: 2px 6px;
+  margin: 0;
 }
 
 .checkbox-item input,
 .compact-row input {
-  margin-top: 2px;
+  margin-top: 0;
 }
 
 .notice {
@@ -258,7 +269,8 @@ label:not(.button) {
   font-size: 12px;
 }
 
-input,
+/* Inputs except checkboxes should fill available width */
+input:not([type="checkbox"]),
 select,
 textarea {
   width: 100%;
@@ -266,6 +278,19 @@ textarea {
   background: #090909;
   padding: 7px 8px;
   resize: vertical;
+}
+
+/* Checkbox inputs should be inline and not expand */
+input[type="checkbox"] {
+  width: auto;
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+}
+
+/* Ensure checkbox-item labels render inline (checkbox + text) */
+label.checkbox-item {
+  flex-direction: row !important;
 }
 
 textarea {
@@ -351,23 +376,50 @@ button:focus {
 }
 
 .table-wrap {
-  overflow: auto;
+  overflow-x: auto;
   border: 1px solid #2c2c2c;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 1080px;
+  min-width: 0;
+  table-layout: auto;
 }
 
 th,
 td {
   border: 1px solid #242424;
-  padding: 6px;
+  padding: 4px 6px;
   vertical-align: top;
   text-align: left;
   font-size: 12px;
+}
+
+/* Prevent table cells from forcing horizontal expansion */
+.table-wrap table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.table-wrap th,
+.table-wrap td {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table-wrap .response-header {
+  max-width: 320px;
+}
+
+.table-wrap textarea {
+  width: 100%;
+  min-width: 0;
+  max-height: 120px;
+  resize: vertical;
+  overflow: auto;
 }
 
 th {
@@ -378,13 +430,13 @@ th {
 }
 
 .response-header {
-  min-width: 320px;
+  min-width: 200px;
 }
 
 .cell-value {
   white-space: pre-wrap;
   word-break: break-word;
-  min-width: 120px;
+  min-width: 80px;
 }
 
 .empty-cell {
