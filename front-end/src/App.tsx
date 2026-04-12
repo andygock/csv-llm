@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { exportCsv, parseCsvFile } from "./lib/csv";
-import { fetchModels, inferSingleRow } from "./lib/llm";
+import {
+  fetchModels,
+  inferSingleRow,
+  streamInfer,
+  extractFromResponsesApi,
+} from "./lib/llm";
 import { renderPromptTemplate } from "./lib/template";
 import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "./data/presets";
 import type {
@@ -12,6 +17,7 @@ import type {
   ProcessLog,
   ProcessingState,
   ProcessingStats,
+  RowResult,
 } from "./types";
 
 const ENV_DEFAULTS = {
@@ -386,7 +392,81 @@ export default function App() {
 
       for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
         try {
-          const result = await inferSingleRow(config, systemPrompt, prompt);
+          let result: RowResult | null = null;
+
+          // Try streaming first when using the Responses API (server supports SSE)
+          if (config.endpoint === "responses" && attempt === 0) {
+            try {
+              let lastParsed: RowResult | null = null;
+              let lastFull = "";
+
+              await new Promise<void>((resolve, reject) => {
+                const onDelta = (
+                  delta: string,
+                  full: string,
+                  raw?: Record<string, unknown>,
+                ) => {
+                  lastFull = full;
+                  if (raw) {
+                    lastParsed = extractFromResponsesApi(raw);
+                  }
+
+                  setActivity((current) => ({
+                    ...current,
+                    response: full,
+                    thinking: lastParsed
+                      ? lastParsed.thinkingText
+                      : current.thinking,
+                  }));
+
+                  setRows((current) =>
+                    current.map((currentRow, index) =>
+                      index === rowIndex
+                        ? { ...currentRow, response: full }
+                        : currentRow,
+                    ),
+                  );
+                };
+
+                const onComplete = (_full: string) => {
+                  resolve();
+                };
+
+                const onError = (err: Error) => {
+                  reject(err);
+                };
+
+                void streamInfer(
+                  config,
+                  systemPrompt,
+                  prompt,
+                  onDelta,
+                  onComplete,
+                  onError,
+                );
+              });
+
+              // Use the last parsed frame/text from the stream as the final result
+              const lastParsedResult = lastParsed as RowResult | null;
+              const finalText = lastFull || (rows[rowIndex]?.response ?? "");
+              result = {
+                responseText: finalText,
+                thinkingText: lastParsedResult?.thinkingText ?? "",
+                raw: lastParsedResult?.raw ?? {},
+              } as any;
+            } catch (err) {
+              // streaming failed: fall back to synchronous call (will be handled below)
+              addLog(
+                `Row ${rowIndex + 1}/${rows.length}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
+                "warn",
+              );
+              // continue to call inferSingleRow below as fallback
+            }
+          }
+
+          if (!result) {
+            result = await inferSingleRow(config, systemPrompt, prompt);
+          }
           processed += 1;
           success += 1;
           resolved = true;
