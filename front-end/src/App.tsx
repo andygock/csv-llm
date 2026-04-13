@@ -466,7 +466,7 @@ export default function App() {
                 responseText: finalText,
                 thinkingText: lastParsedResult?.thinkingText ?? "",
                 raw: lastParsedResult?.raw ?? {},
-              } as any;
+              } as RowResult;
             } catch (err) {
               // streaming failed: fall back to synchronous call (will be handled below)
               addLog(
