@@ -113,6 +113,8 @@ export default function App() {
     totalBytesOut: 0,
     perRowTokens: [],
     usedFallback: false,
+    totalDurationMs: 0,
+    perRowDurations: [],
   });
   const [activity, setActivity] = useState<CurrentActivity>(
     createInitialActivity,
@@ -273,6 +275,8 @@ export default function App() {
           totalBytesOut: 0,
           perRowTokens: [],
           usedFallback: false,
+          totalDurationMs: 0,
+          perRowDurations: [],
         });
 
         addLog(
@@ -440,6 +444,7 @@ export default function App() {
       setActivity({ rowIndex, prompt, thinking: "", response: "", error: "" });
       setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
       addLog(`Row ${rowIndex + 1}/${rows.length}: sending request.`, "info");
+      const startTime = performance.now();
 
       let lastError = "";
       let resolved = false;
@@ -573,6 +578,8 @@ export default function App() {
             } else {
               result.tokensSource = "api";
             }
+            const duration = Math.round(performance.now() - startTime);
+            result.durationMs = duration;
 
             setTokenStats((current) => ({
               totalPromptTokens: current.totalPromptTokens + p,
@@ -582,6 +589,8 @@ export default function App() {
               totalBytesOut: current.totalBytesOut + bOut,
               perRowTokens: [...current.perRowTokens, t],
               usedFallback: current.usedFallback || usedFallbackForRow,
+              totalDurationMs: (current.totalDurationMs ?? 0) + duration,
+              perRowDurations: [...(current.perRowDurations ?? []), duration],
             }));
           } catch (err) {
             // ignore aggregation errors
@@ -723,6 +732,20 @@ export default function App() {
     usedRowsWithUsage > 0 ? Math.min(...tokenStats.perRowTokens) : 0;
   const maxTokensPerRow =
     usedRowsWithUsage > 0 ? Math.max(...tokenStats.perRowTokens) : 0;
+
+  const usedRowsWithDurations = tokenStats.perRowDurations?.length ?? 0;
+  const avgDurationMs =
+    usedRowsWithDurations > 0
+      ? Math.round((tokenStats.totalDurationMs ?? 0) / usedRowsWithDurations)
+      : 0;
+  const minDurationMs =
+    usedRowsWithDurations > 0
+      ? Math.min(...(tokenStats.perRowDurations ?? []))
+      : 0;
+  const maxDurationMs =
+    usedRowsWithDurations > 0
+      ? Math.max(...(tokenStats.perRowDurations ?? []))
+      : 0;
 
   return (
     <div className="app-shell">
@@ -1240,11 +1263,10 @@ export default function App() {
             ))}
           </div>
           <div className="notice info">
-            <strong>
-              Token statistics{tokenStats.usedFallback ? " (fallback)" : ""}
-            </strong>
-            {tokenStats.perRowTokens.length === 0 ? (
-              <div className="muted">No token statistics available.</div>
+            <strong>Stats{tokenStats.usedFallback ? " (fallback)" : ""}</strong>
+            {tokenStats.perRowTokens.length === 0 &&
+            (tokenStats.perRowDurations ?? []).length === 0 ? (
+              <div className="muted">No stats available.</div>
             ) : (
               <div className="stats-grid">
                 <div>Total tokens: {tokenStats.totalTokens}</div>
@@ -1257,6 +1279,13 @@ export default function App() {
                 </div>
                 <div>Bytes in: {tokenStats.totalBytesIn}</div>
                 <div>Bytes out: {tokenStats.totalBytesOut}</div>
+                <div>
+                  Total duration (ms): {tokenStats.totalDurationMs ?? 0}
+                </div>
+                <div>Avg duration (ms): {avgDurationMs}</div>
+                <div>
+                  Min / Max duration (ms): {minDurationMs} / {maxDurationMs}
+                </div>
               </div>
             )}
           </div>

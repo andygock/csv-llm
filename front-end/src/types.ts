@@ -38,6 +38,8 @@ export type RowResult = {
   bytesOut?: number;
   // If tokens were estimated client-side, mark source
   tokensSource?: "api" | "fallback";
+  // Duration of inference in milliseconds (measured client-side)
+  durationMs?: number;
 };
 
 export type ProcessingState =
@@ -83,6 +85,9 @@ export type ProcessingTokenStats = {
   totalBytesOut: number;
   perRowTokens: number[];
   usedFallback?: boolean;
+  // Timing stats
+  totalDurationMs?: number;
+  perRowDurations?: number[];
 };
 
 export type CurrentActivity = {
