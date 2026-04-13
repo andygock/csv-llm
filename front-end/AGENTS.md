@@ -2,7 +2,10 @@ Do not run `pnpm dev`, the dev server should already be running in the backgroun
 
 Always use `pnpm` instead of `npm` or `yarn` to manage dependencies.
 
-After making edits, run `pnpm build` to build the project and ensure there are no type errors.
+After making edits
+
+- run `pnpm lint` to check for linting errors and fix them if necessary.
+- run `pnpm build` to build the project and ensure there are no type errors.
 
 Write well commented code.
 
