@@ -1262,29 +1262,27 @@ export default function App() {
               </div>
             ))}
           </div>
-          <div className="notice info">
+          <div className="notice info stats-panel">
             <strong>Stats{tokenStats.usedFallback ? " (fallback)" : ""}</strong>
             {tokenStats.perRowTokens.length === 0 &&
             (tokenStats.perRowDurations ?? []).length === 0 ? (
               <div className="muted">No stats available.</div>
             ) : (
               <div className="stats-grid">
-                <div>Total tokens: {tokenStats.totalTokens}</div>
-                <div>Prompt tokens: {tokenStats.totalPromptTokens}</div>
-                <div>Completion tokens: {tokenStats.totalCompletionTokens}</div>
-                <div>Rows with usage: {usedRowsWithUsage}</div>
-                <div>Avg tokens / row: {avgTokensPerRow}</div>
+                <div>Tot tok: {tokenStats.totalTokens}</div>
+                <div>Prompt tok: {tokenStats.totalPromptTokens}</div>
+                <div>Comp tok: {tokenStats.totalCompletionTokens}</div>
+                <div>Rows: {usedRowsWithUsage}</div>
+                <div>Avg tok/row: {avgTokensPerRow}</div>
                 <div>
-                  Min / Max tokens: {minTokensPerRow} / {maxTokensPerRow}
+                  Min/Max tok: {minTokensPerRow}/{maxTokensPerRow}
                 </div>
-                <div>Bytes in: {tokenStats.totalBytesIn}</div>
-                <div>Bytes out: {tokenStats.totalBytesOut}</div>
+                <div>In: {tokenStats.totalBytesIn}</div>
+                <div>Out: {tokenStats.totalBytesOut}</div>
+                <div>Total ms: {tokenStats.totalDurationMs ?? 0}</div>
+                <div>Avg ms: {avgDurationMs}</div>
                 <div>
-                  Total duration (ms): {tokenStats.totalDurationMs ?? 0}
-                </div>
-                <div>Avg duration (ms): {avgDurationMs}</div>
-                <div>
-                  Min / Max duration (ms): {minDurationMs} / {maxDurationMs}
+                  Min/Max ms: {minDurationMs}/{maxDurationMs}
                 </div>
               </div>
             )}
