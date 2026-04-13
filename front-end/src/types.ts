@@ -84,7 +84,7 @@ export type ProcessingTokenStats = {
   totalBytesIn: number;
   totalBytesOut: number;
   perRowTokens: number[];
-  usedFallback?: boolean;
+  tokensAvailable: boolean;
   // Timing stats
   totalDurationMs?: number;
   perRowDurations?: number[];
