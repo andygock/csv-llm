@@ -24,7 +24,7 @@ const ENV_DEFAULTS = {
   baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234",
   endpoint:
     (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) ||
-    "responses",
+    "completions",
   model: import.meta.env.VITE_LLM_MODEL || "",
   apiKey: import.meta.env.VITE_LLM_API_KEY || "",
   timeoutMs: Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
