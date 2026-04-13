@@ -28,6 +28,16 @@ export type RowResult = {
   responseText: string;
   thinkingText: string;
   raw: unknown;
+  // Optional token/byte usage extracted from the inference response
+  tokens?: {
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+  };
+  bytesIn?: number;
+  bytesOut?: number;
+  // If tokens were estimated client-side, mark source
+  tokensSource?: "api" | "fallback";
 };
 
 export type ProcessingState =
@@ -63,6 +73,16 @@ export type ProcessingStats = {
   failed: number;
   total: number;
   currentRowIndex: number | null;
+};
+
+export type ProcessingTokenStats = {
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalTokens: number;
+  totalBytesIn: number;
+  totalBytesOut: number;
+  perRowTokens: number[];
+  usedFallback?: boolean;
 };
 
 export type CurrentActivity = {

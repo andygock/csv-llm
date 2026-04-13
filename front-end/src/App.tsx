@@ -6,6 +6,7 @@ import {
   streamInfer,
   extractFromResponsesApi,
 } from "./lib/llm";
+import { countTokens } from "./lib/tokenizer";
 import { renderPromptTemplate } from "./lib/template";
 import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "./data/presets";
 import type {
@@ -101,6 +102,17 @@ export default function App() {
     failed: 0,
     total: 0,
     currentRowIndex: null,
+  });
+  const [tokenStats, setTokenStats] = useState<
+    import("./types").ProcessingTokenStats
+  >({
+    totalPromptTokens: 0,
+    totalCompletionTokens: 0,
+    totalTokens: 0,
+    totalBytesIn: 0,
+    totalBytesOut: 0,
+    perRowTokens: [],
+    usedFallback: false,
   });
   const [activity, setActivity] = useState<CurrentActivity>(
     createInitialActivity,
@@ -252,6 +264,15 @@ export default function App() {
           failed: 0,
           total: nextRows.length,
           currentRowIndex: null,
+        });
+        setTokenStats({
+          totalPromptTokens: 0,
+          totalCompletionTokens: 0,
+          totalTokens: 0,
+          totalBytesIn: 0,
+          totalBytesOut: 0,
+          perRowTokens: [],
+          usedFallback: false,
         });
 
         addLog(
@@ -528,6 +549,43 @@ export default function App() {
             response: result.responseText,
             error: "",
           });
+          // Aggregate token/byte stats. When API usage is absent, count tokens using official tiktoken.
+          try {
+            let p = (result.tokens?.prompt_tokens ?? 0) as number;
+            let c = (result.tokens?.completion_tokens ?? 0) as number;
+            let t = (result.tokens?.total_tokens ?? 0) as number;
+            const bIn = (result.bytesIn ?? 0) as number;
+            const bOut = (result.bytesOut ?? 0) as number;
+            let usedFallbackForRow = false;
+
+            if (!t || (!p && !c)) {
+              // API didn't provide usage, so use official tiktoken to count prompt/response tokens.
+              const promptCount = await countTokens(prompt, config.model);
+              const responseCount = await countTokens(
+                result.responseText ?? "",
+                config.model,
+              );
+              p = Number(promptCount.count ?? 0);
+              c = Number(responseCount.count ?? 0);
+              t = p + c;
+              result.tokensSource = "fallback";
+              usedFallbackForRow = true;
+            } else {
+              result.tokensSource = "api";
+            }
+
+            setTokenStats((current) => ({
+              totalPromptTokens: current.totalPromptTokens + p,
+              totalCompletionTokens: current.totalCompletionTokens + c,
+              totalTokens: current.totalTokens + t,
+              totalBytesIn: current.totalBytesIn + bIn,
+              totalBytesOut: current.totalBytesOut + bOut,
+              perRowTokens: [...current.perRowTokens, t],
+              usedFallback: current.usedFallback || usedFallbackForRow,
+            }));
+          } catch (err) {
+            // ignore aggregation errors
+          }
           addLog(`Row ${rowIndex + 1}/${rows.length}: success.`, "success");
           break;
         } catch (error) {
@@ -603,6 +661,16 @@ export default function App() {
       addLog("Resumed processing.", "info");
       return;
     }
+    // Clear previous token statistics when starting a new run
+    setTokenStats({
+      totalPromptTokens: 0,
+      totalCompletionTokens: 0,
+      totalTokens: 0,
+      totalBytesIn: 0,
+      totalBytesOut: 0,
+      perRowTokens: [],
+      usedFallback: false,
+    });
     await processRows();
   }, [addLog, processRows, processingState]);
 
@@ -645,6 +713,16 @@ export default function App() {
     () => headers.filter((header) => header !== "response"),
     [headers],
   );
+
+  const usedRowsWithUsage = tokenStats.perRowTokens.length;
+  const avgTokensPerRow =
+    usedRowsWithUsage > 0
+      ? Math.round(tokenStats.totalTokens / usedRowsWithUsage)
+      : 0;
+  const minTokensPerRow =
+    usedRowsWithUsage > 0 ? Math.min(...tokenStats.perRowTokens) : 0;
+  const maxTokensPerRow =
+    usedRowsWithUsage > 0 ? Math.max(...tokenStats.perRowTokens) : 0;
 
   return (
     <div className="app-shell">
@@ -1161,6 +1239,27 @@ export default function App() {
               </div>
             ))}
           </div>
+          <div className="notice info">
+            <strong>
+              Token statistics{tokenStats.usedFallback ? " (fallback)" : ""}
+            </strong>
+            {tokenStats.perRowTokens.length === 0 ? (
+              <div className="muted">No token statistics available.</div>
+            ) : (
+              <div className="stats-grid">
+                <div>Total tokens: {tokenStats.totalTokens}</div>
+                <div>Prompt tokens: {tokenStats.totalPromptTokens}</div>
+                <div>Completion tokens: {tokenStats.totalCompletionTokens}</div>
+                <div>Rows with usage: {usedRowsWithUsage}</div>
+                <div>Avg tokens / row: {avgTokensPerRow}</div>
+                <div>
+                  Min / Max tokens: {minTokensPerRow} / {maxTokensPerRow}
+                </div>
+                <div>Bytes in: {tokenStats.totalBytesIn}</div>
+                <div>Bytes out: {tokenStats.totalBytesOut}</div>
+              </div>
+            )}
+          </div>
         </section>
       </main>
 
@@ -1182,6 +1281,7 @@ export default function App() {
             </label>
           </div>
         </div>
+
         <div className="table-wrap">
           <table>
             <thead>

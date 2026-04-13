@@ -280,10 +280,17 @@ export const inferSingleRow = async (
   const url = `${withNoTrailingSlash(config.baseUrl)}/v1/${config.endpoint}`;
 
   try {
+    const bodyObj = buildRequestBody(config, systemPrompt, prompt);
+    const bodyStr = JSON.stringify(bodyObj);
+    const bytesIn =
+      typeof TextEncoder !== "undefined"
+        ? new TextEncoder().encode(bodyStr).length
+        : bodyStr.length;
+
     const response = await fetch(url, {
       method: "POST",
       headers: makeHeaders(config.apiKey),
-      body: JSON.stringify(buildRequestBody(config, systemPrompt, prompt)),
+      body: bodyStr,
       signal,
     });
 
@@ -307,8 +314,89 @@ export const inferSingleRow = async (
         `Inference request failed (${response.status}): ${detail || response.statusText}`,
       );
     }
-
     const result = extractResult(config.endpoint, payload);
+
+    const bytesOut =
+      typeof TextEncoder !== "undefined"
+        ? new TextEncoder().encode(rawText || "").length
+        : (rawText || "").length;
+
+    const extractTokenUsageFromPayload = (p: Record<string, unknown>) => {
+      const usageCandidate = (() => {
+        if (p.usage && typeof p.usage === "object" && p.usage !== null) {
+          return p.usage as Record<string, unknown>;
+        }
+        if (
+          p.token_usage &&
+          typeof p.token_usage === "object" &&
+          p.token_usage !== null
+        ) {
+          return p.token_usage as Record<string, unknown>;
+        }
+        if (
+          p.meta &&
+          typeof p.meta === "object" &&
+          p.meta !== null &&
+          (p.meta as Record<string, unknown>).usage &&
+          typeof (p.meta as Record<string, unknown>).usage === "object"
+        ) {
+          return (p.meta as Record<string, unknown>).usage as Record<
+            string,
+            unknown
+          >;
+        }
+        if (
+          p.meta &&
+          typeof p.meta === "object" &&
+          p.meta !== null &&
+          (p.meta as Record<string, unknown>).token_usage &&
+          typeof (p.meta as Record<string, unknown>).token_usage === "object"
+        ) {
+          return (p.meta as Record<string, unknown>).token_usage as Record<
+            string,
+            unknown
+          >;
+        }
+        return undefined;
+      })();
+
+      if (!usageCandidate) return undefined;
+
+      const getNum = (keys: Array<string>) => {
+        for (const k of keys) {
+          const value = usageCandidate[k];
+          if (typeof value === "number") return value;
+        }
+        return undefined;
+      };
+
+      const prompt_tokens = getNum([
+        "prompt_tokens",
+        "promptTokens",
+        "prompt_token_count",
+        "prompt_token",
+      ]);
+      const completion_tokens = getNum([
+        "completion_tokens",
+        "completionTokens",
+        "completion_token_count",
+        "completion_token",
+      ]);
+      const total_tokens = getNum([
+        "total_tokens",
+        "totalTokens",
+        "total_token_count",
+        "total_token",
+      ]);
+
+      return {
+        prompt_tokens,
+        completion_tokens,
+        total_tokens,
+      };
+    };
+
+    const tokens = extractTokenUsageFromPayload(payload);
 
     if (!result.responseText.trim()) {
       throw new Error(
@@ -316,7 +404,12 @@ export const inferSingleRow = async (
       );
     }
 
-    return result;
+    return {
+      ...result,
+      tokens,
+      bytesIn,
+      bytesOut,
+    };
   } finally {
     dispose();
   }
