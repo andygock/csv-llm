@@ -7,8 +7,23 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #f2f2f2;
-  background: #090909;
+  /* Theme variables (defaults = light) */
+  --app-bg: #f6f7f9;
+  --panel-bg: #ffffff;
+  --text-color: #111111;
+  --muted-color: #666666;
+  --border-color: #dcdcdc;
+  --pill-bg: #fafafa;
+  --input-bg: #ffffff;
+  --notice-bg: #ffffff;
+  --log-bg: #ffffff;
+  --th-bg: #f0f0f0;
+  --progress-track-bg: #e9e9e9;
+  --cell-border: #e6e6e6;
+  --toggle-bg: rgba(0, 0, 0, 0.6);
+  --toggle-color: #ffffff;
+
+  color: var(--text-color);
   line-height: 1.35;
   font-weight: 400;
   font-synthesis: none;
@@ -26,7 +41,7 @@ body,
 #root {
   margin: 0;
   min-height: 100%;
-  background: #090909;
+  background: var(--app-bg);
 }
 
 body {
@@ -55,8 +70,8 @@ pre,
 
 .topbar,
 .panel {
-  border: 1px solid #2c2c2c;
-  background: #111111;
+  border: 1px solid var(--border-color);
+  background: var(--panel-bg);
 }
 
 .topbar {
@@ -92,13 +107,13 @@ pre,
 .pill {
   display: inline-flex;
   align-items: center;
-  border: 1px solid #343434;
+  border: 1px solid var(--border-color);
   padding: 2px 8px;
   min-height: 24px;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  background: #0d0d0d;
+  background: var(--pill-bg);
 }
 
 .state-running,
@@ -154,14 +169,14 @@ pre,
 }
 
 .dropzone {
-  border: 1px dashed #4a4a4a;
+  border: 1px dashed var(--border-color);
   min-height: 96px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
   padding: 10px;
-  background: #0b0b0b;
+  background: var(--log-bg);
 }
 
 .dropzone.active {
@@ -178,8 +193,8 @@ pre,
 
 .button {
   appearance: none;
-  border: 1px solid #4a4a4a;
-  background: #161616;
+  border: 1px solid var(--border-color);
+  background: var(--panel-bg);
   padding: 6px 10px;
   min-height: 34px;
   cursor: pointer;
@@ -229,10 +244,10 @@ pre,
 }
 
 .notice {
-  border: 1px solid #383838;
+  border: 1px solid var(--border-color);
   padding: 8px;
   font-size: 12px;
-  background: #0d0d0d;
+  background: var(--notice-bg);
 }
 
 .notice ul {
@@ -274,8 +289,8 @@ input:not([type="checkbox"]),
 select,
 textarea {
   width: 100%;
-  border: 1px solid #353535;
-  background: #090909;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
   padding: 7px 8px;
   resize: vertical;
 }
@@ -327,8 +342,8 @@ button:focus {
 .progress-track {
   width: 100%;
   height: 10px;
-  background: #0c0c0c;
-  border: 1px solid #333333;
+  background: var(--progress-track-bg);
+  border: 1px solid var(--border-color);
 }
 
 .progress-fill {
@@ -347,8 +362,8 @@ button:focus {
   min-height: 88px;
   max-height: 220px;
   overflow: auto;
-  border: 1px solid #2c2c2c;
-  background: #0b0b0b;
+  border: 1px solid var(--border-color);
+  background: var(--log-bg);
   padding: 8px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -361,8 +376,8 @@ button:focus {
   gap: 4px;
   max-height: 260px;
   overflow: auto;
-  border: 1px solid #2c2c2c;
-  background: #0b0b0b;
+  border: 1px solid var(--border-color);
+  background: var(--log-bg);
   padding: 6px;
 }
 
@@ -371,13 +386,13 @@ button:focus {
   grid-template-columns: 72px 1fr;
   gap: 8px;
   padding: 4px 6px;
-  border: 1px solid #222222;
+  border: 1px solid var(--cell-border);
   font-size: 12px;
 }
 
 .table-wrap {
   overflow-x: auto;
-  border: 1px solid #2c2c2c;
+  border: 1px solid var(--border-color);
 }
 
 table {
@@ -389,7 +404,7 @@ table {
 
 th,
 td {
-  border: 1px solid #242424;
+  border: 1px solid var(--cell-border);
   padding: 4px 6px;
   vertical-align: top;
   text-align: left;
@@ -426,7 +441,7 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #141414;
+  background: var(--th-bg);
 }
 
 .response-header {
@@ -442,4 +457,93 @@ th {
 .empty-cell {
   text-align: center;
   color: #9b9b9b;
+}
+
+/* Theme toggle button (fixed top-right) */
+.theme-toggle {
+  position: relative;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--toggle-bg);
+  color: var(--toggle-color);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  margin-left: 12px;
+}
+.theme-toggle:hover {
+  filter: brightness(0.95);
+}
+
+/* Light theme overrides */
+/* Theme variables for dark and light so page background matches theme */
+html[data-theme="dark"] {
+  /* One Dark Pro color scheme */
+  --app-bg: #282c34; /* background */
+  --panel-bg: #21252b; /* editor background / panels */
+  --text-color: #abb2bf; /* foreground */
+  --muted-color: #5c6370; /* comments / muted */
+  --border-color: #2b2f36; /* borders */
+  --pill-bg: #21252b;
+  --input-bg: #1e2227;
+  --notice-bg: #21252b;
+  --log-bg: #21252b;
+  --th-bg: #2c313a; /* table header */
+  --progress-track-bg: #2c313a;
+  --cell-border: #2b3036;
+  --toggle-bg: rgba(255, 255, 255, 0.04);
+  --toggle-color: #abb2bf;
+  /* One Dark Pro accents */
+  --accent-blue: #61afef;
+  --accent-green: #98c379;
+  --accent-orange: #d19a66;
+  --accent-purple: #c678dd;
+  --accent-cyan: #56b6c2;
+  --error-red: #e06c75;
+}
+
+/* apply page background from variables (applied globally via html,body,#root earlier) */
+body {
+  background: var(--app-bg);
+  color: var(--text-color);
+}
+
+/* Dark-mode colorful accents (scoped) */
+html[data-theme="dark"] .button.primary {
+  background: var(--accent-blue);
+  color: #0b0f12;
+  border-color: transparent;
+}
+html[data-theme="dark"] .button.primary:hover:enabled {
+  filter: brightness(1.05);
+}
+html[data-theme="dark"] .pill {
+  background: rgba(255, 255, 255, 0.02);
+}
+html[data-theme="dark"] .state-running {
+  border-color: var(--accent-blue);
+}
+html[data-theme="dark"] .log-success {
+  border-color: var(--accent-green);
+}
+html[data-theme="dark"] .state-error,
+html[data-theme="dark"] .log-error {
+  border-color: var(--error-red);
+}
+html[data-theme="dark"] .state-paused,
+html[data-theme="dark"] .state-cancelled,
+html[data-theme="dark"] .log-warn {
+  border-color: var(--accent-orange);
+}
+html[data-theme="dark"] .progress-fill {
+  background: var(--accent-green);
+}
+html[data-theme="dark"] .topbar h1 {
+  color: var(--accent-cyan);
+}
+html[data-theme="dark"] .panel h2 {
+  color: var(--accent-purple);
+}
+html[data-theme="dark"] .table-wrap th {
+  background: var(--th-bg);
+  color: var(--text-color);
 }

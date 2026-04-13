@@ -109,6 +109,17 @@ export default function App() {
   const [globalError, setGlobalError] = useState("");
   const [dragActive, setDragActive] = useState(false);
 
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved === "light" || saved === "dark") return saved;
+      // Default to dark theme when no stored preference
+      return "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
   const shouldPauseRef = useRef(false);
   const shouldCancelRef = useRef(false);
   const runningRef = useRef(false);
@@ -201,6 +212,15 @@ export default function App() {
   useEffect(() => {
     void refreshModels();
   }, [refreshModels]);
+
+  useEffect(() => {
+    try {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("theme", theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
   const handleParsedCsv = useCallback(
     async (file: File) => {
@@ -646,6 +666,16 @@ export default function App() {
           <span className="pill">ok {stats.success}</span>
           <span className="pill">fail {stats.failed}</span>
         </div>
+        <button
+          className="theme-toggle"
+          type="button"
+          aria-label="Toggle theme"
+          title="Toggle theme"
+          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          aria-pressed={theme === "light"}
+        >
+          {theme === "dark" ? "☀️" : "🌙"}
+        </button>
       </header>
 
       <main className="layout-grid">
