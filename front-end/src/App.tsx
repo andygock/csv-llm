@@ -81,6 +81,7 @@ export default function App() {
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
+  const [displaySelectedOnly, setDisplaySelectedOnly] = useState<boolean>(true);
   const [csvWarnings, setCsvWarnings] = useState<string[]>([]);
 
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
@@ -118,6 +119,18 @@ export default function App() {
   );
 
   const previewRows = useMemo(() => rows.slice(0, PREVIEW_ROW_LIMIT), [rows]);
+
+  const displayedHeaders = useMemo(() => {
+    if (displaySelectedOnly) {
+      if (selectedColumns.length > 0) {
+        const cols = [...selectedColumns];
+        if (!cols.includes("response")) cols.push("response");
+        return cols;
+      }
+      return ["response"];
+    }
+    return headers;
+  }, [displaySelectedOnly, selectedColumns, headers]);
 
   const addLog = useCallback(
     (message: string, level: ProcessLog["level"] = "info") => {
@@ -1124,17 +1137,27 @@ export default function App() {
       <section className="panel preview-panel stack gap-10">
         <div className="panel-header">
           <h2>Preview</h2>
-          <span className="muted mono">
-            showing first {previewRows.length} row
-            {previewRows.length === 1 ? "" : "s"}
-          </span>
+          <div className="inline-actions">
+            <span className="muted mono">
+              showing first {previewRows.length} row
+              {previewRows.length === 1 ? "" : "s"}
+            </span>
+            <label className="checkbox-item">
+              <input
+                type="checkbox"
+                checked={displaySelectedOnly}
+                onChange={() => setDisplaySelectedOnly((v) => !v)}
+              />
+              <span>Display selected columns only</span>
+            </label>
+          </div>
         </div>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>#</th>
-                {headers.map((header) => (
+                {displayedHeaders.map((header) => (
                   <th
                     key={header}
                     className={header === "response" ? "response-header" : ""}
@@ -1147,7 +1170,10 @@ export default function App() {
             <tbody>
               {previewRows.length === 0 ? (
                 <tr>
-                  <td colSpan={headers.length + 1} className="empty-cell">
+                  <td
+                    colSpan={displayedHeaders.length + 1}
+                    className="empty-cell"
+                  >
                     Load a CSV to preview data.
                   </td>
                 </tr>
@@ -1155,7 +1181,7 @@ export default function App() {
               {previewRows.map((row, rowIndex) => (
                 <tr key={`row-${rowIndex}`}>
                   <td className="mono">{rowIndex + 1}</td>
-                  {headers.map((header) => (
+                  {displayedHeaders.map((header) => (
                     <td key={`${rowIndex}-${header}`}>
                       {header === "response" ? (
                         <textarea
