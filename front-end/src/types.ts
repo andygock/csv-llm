@@ -6,6 +6,7 @@ export type PromptPreset = {
   id: string;
   label: string;
   value: string;
+  columnHeadingSelectors?: string[];
 };
 
 export type FormatterPreset = {

@@ -4,3 +4,4 @@ build/
 samples/
 *.tsbuildinfo
 *.log
+src/data/presets_custom.ts

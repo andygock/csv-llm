@@ -8,7 +8,8 @@ Dense desktop Vite + React + TypeScript SPA for local row-by-row CSV inference a
 - Preview rows in a compact table
 - Select which columns are sent to the model
 - Configurable system prompt and input prompt template
-- Prompt presets included
+- Prompt presets included, with optional local custom presets
+- Presets can auto-select CSV input columns by exact heading
 - Row-by-row processing with retries and useful error reporting
 - Displays live prompt, captured thinking output, final response, and log history
 - Editable `response` column before export
@@ -40,6 +41,31 @@ pnpm dev
 pnpm build
 pnpm preview
 ```
+
+## Custom Presets
+
+Built-in system prompt presets live in `src/data/presets.ts`.
+
+For custom installs, create `src/data/presets_custom.ts`. This file is ignored by git and is loaded automatically by Vite only when it exists during dev or build. Export `SYSTEM_PROMPT_PRESETS` from it:
+
+```ts
+import type { PromptPreset } from "../types";
+
+export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = [
+  {
+    id: "my-install-preset",
+    label: "My install preset",
+    value: "Respond with only the normalized part number.",
+    columnHeadingSelectors: ["Description", "Manufacturer"],
+  },
+];
+```
+
+Custom preset IDs replace built-in presets with the same ID. New IDs are appended to the preset list.
+
+`columnHeadingSelectors` is optional. When present, the UI marks the preset with `[columns]`, shows a warning indicator, and auto-selects matching CSV columns by exact heading after the preset is selected or after a CSV is loaded. Missing headings are logged as warnings.
+
+See `src/data/presets_custom.example.ts` for a copyable example.
 
 ## Notes
 

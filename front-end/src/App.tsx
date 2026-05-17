@@ -17,6 +17,7 @@ import type {
   ProcessLog,
   ProcessingState,
   ProcessingStats,
+  PromptPreset,
   RowResult,
 } from "./types";
 
@@ -70,6 +71,12 @@ const sleep = (ms: number) =>
 const toLogId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const clampNumber = (value: number, fallback: number, min = 0) =>
   Number.isFinite(value) && value >= min ? value : fallback;
+const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
+  preset?.columnHeadingSelectors
+    ?.map((selector) => selector.trim())
+    .filter(Boolean) ?? [];
+const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
+  getColumnHeadingSelectors(preset).length > 0;
 
 export default function App() {
   const [config, setConfig] = useState<InferenceConfig>(createInitialConfig);
@@ -169,6 +176,48 @@ export default function App() {
     [],
   );
 
+  const applyPresetColumnHeadingSelectors = useCallback(
+    (preset: PromptPreset, availableColumns: string[]) => {
+      const selectors = getColumnHeadingSelectors(preset);
+      if (selectors.length === 0) return false;
+
+      if (availableColumns.length === 0) {
+        setSelectedColumns([]);
+        addLog(
+          `Preset "${preset.label}" includes CSV column heading selectors. They will auto-select after a CSV is loaded.`,
+          "warn",
+        );
+        return true;
+      }
+
+      const selected = availableColumns.filter((column) =>
+        selectors.includes(column),
+      );
+      const missing = selectors.filter(
+        (selector) => !availableColumns.includes(selector),
+      );
+
+      setSelectedColumns(selected);
+
+      if (selected.length === 0) {
+        addLog(
+          `Preset "${preset.label}" includes CSV column heading selectors, but none matched the loaded CSV.`,
+          "warn",
+        );
+        return true;
+      }
+
+      const missingSuffix =
+        missing.length > 0 ? ` Missing: ${missing.join(", ")}.` : "";
+      addLog(
+        `Preset "${preset.label}" auto-selected ${selected.length} CSV column${selected.length === 1 ? "" : "s"}.${missingSuffix}`,
+        missing.length > 0 ? "warn" : "success",
+      );
+      return true;
+    },
+    [addLog],
+  );
+
   const resetProcessingState = useCallback(() => {
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
@@ -257,7 +306,15 @@ export default function App() {
         setFileName(file.name);
         setHeaders(nextHeaders);
         setRows(nextRows);
-        setSelectedColumns([]);
+        const currentPreset = SYSTEM_PROMPT_PRESETS.find(
+          (item) => item.id === systemPresetId,
+        );
+        if (
+          !currentPreset ||
+          !applyPresetColumnHeadingSelectors(currentPreset, selectableHeaders)
+        ) {
+          setSelectedColumns([]);
+        }
         setCsvWarnings(parsed.warnings);
         setStats({
           processed: 0,
@@ -298,7 +355,12 @@ export default function App() {
         addLog(message, "error");
       }
     },
-    [addLog, resetProcessingState],
+    [
+      addLog,
+      applyPresetColumnHeadingSelectors,
+      resetProcessingState,
+      systemPresetId,
+    ],
   );
 
   const handleFileInput = useCallback(
@@ -721,6 +783,13 @@ export default function App() {
     () => headers.filter((header) => header !== "response"),
     [headers],
   );
+  const selectedSystemPreset = useMemo(
+    () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
+    [systemPresetId],
+  );
+  const selectedSystemPresetColumnHeadingSelectors = getColumnHeadingSelectors(
+    selectedSystemPreset,
+  );
 
   const usedRowsWithUsage = tokenStats.perRowTokens.length;
   const avgTokensPerRow =
@@ -1086,16 +1155,26 @@ export default function App() {
                   (item) => item.id === event.target.value,
                 );
                 setSystemPresetId(event.target.value);
-                if (preset) setSystemPrompt(preset.value);
+                if (preset) {
+                  setSystemPrompt(preset.value);
+                  applyPresetColumnHeadingSelectors(preset, selectableColumns);
+                }
               }}
             >
               {SYSTEM_PROMPT_PRESETS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
                   {preset.label}
+                  {presetHasColumnHeadingSelectors(preset) ? " [columns]" : ""}
                 </option>
               ))}
             </select>
           </div>
+          {selectedSystemPresetColumnHeadingSelectors.length > 0 ? (
+            <div className="notice warn">
+              This preset includes CSV column heading selectors:{" "}
+              <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
+            </div>
+          ) : null}
           <textarea
             value={systemPrompt}
             onChange={(event) => setSystemPrompt(event.target.value)}

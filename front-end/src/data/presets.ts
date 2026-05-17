@@ -1,78 +1,118 @@
-import type { FormatterPreset, PromptPreset } from '../types';
+import type { FormatterPreset, PromptPreset } from "../types";
 
-export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = [
+const BASE_SYSTEM_PROMPT_PRESETS: PromptPreset[] = [
   {
-    id: 'classify-support',
-    label: 'Support ticket classifier',
+    id: "expense-category",
+    label: "Expense category",
     value:
-      'You analyse structured CSV row data and return a concise, directly usable answer for downstream spreadsheets. Be deterministic, consistent, and concise. Do not include markdown unless explicitly asked.',
+      "Classify the expense into one practical category such as Food, Travel, Office, Software, Utilities, Rent, Marketing, or Other. Respond with only the category name.",
+    columnHeadingSelectors: ["Description", "Merchant", "Amount"],
   },
   {
-    id: 'normalise-contact',
-    label: 'Contact data normaliser',
+    id: "contact-cleanup-note",
+    label: "Contact cleanup note",
     value:
-      'You clean and normalise row data from CSV input. Infer cautiously. Preserve original meaning. Return one concise final answer only.',
+      "Review the contact record and return one concise cleanup note, such as missing email, missing phone, duplicate-looking name, or looks complete. Do not invent missing details.",
+    columnHeadingSelectors: ["Name", "Email", "Phone", "Company"],
   },
   {
-    id: 'summary',
-    label: 'Short row summariser',
+    id: "product-description",
+    label: "Product description",
     value:
-      'You summarise structured row data into a compact single-field result suitable for storing in a CSV response column. Keep it brief and factual.',
+      "Write a clear one-sentence product description from the selected row fields. Keep it factual, plain-language, and suitable for a spreadsheet cell.",
+    columnHeadingSelectors: ["Product Name", "Category", "Features"],
   },
   {
-    id: 'blank',
-    label: 'Blank',
-    value: '',
+    id: "address-format-check",
+    label: "Address format check",
+    value:
+      "Check whether the address fields look complete enough for mailing. Respond with Complete, Missing details, or Needs review, followed by a short reason.",
+    columnHeadingSelectors: ["Street", "City", "State", "Postcode", "Country"],
+  },
+  {
+    id: "event-attendee-tag",
+    label: "Event attendee tag",
+    value:
+      "Create one short tag for the attendee based on the selected row fields, such as Speaker, Sponsor, VIP, Press, Staff, Student, or General. Respond with only the tag.",
+    columnHeadingSelectors: ["Name", "Organisation", "Role", "Ticket Type"],
+  },
+  {
+    id: "blank",
+    label: "Blank",
+    value: "",
   },
 ];
 
+const customPresetModules = import.meta.glob<{
+  SYSTEM_PROMPT_PRESETS?: PromptPreset[];
+  default?: PromptPreset[];
+}>("./presets_custom.ts", { eager: true });
+
+const CUSTOM_SYSTEM_PROMPT_PRESETS = Object.values(customPresetModules).flatMap(
+  (module) => module.SYSTEM_PROMPT_PRESETS ?? module.default ?? [],
+);
+
+const mergePromptPresets = (
+  basePresets: PromptPreset[],
+  customPresets: PromptPreset[],
+) => {
+  const merged = new Map(basePresets.map((preset) => [preset.id, preset]));
+  customPresets.forEach((preset) => merged.set(preset.id, preset));
+  return [...merged.values()];
+};
+
+export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = mergePromptPresets(
+  BASE_SYSTEM_PROMPT_PRESETS,
+  CUSTOM_SYSTEM_PROMPT_PRESETS,
+);
+
 export const FORMATTER_PRESETS: FormatterPreset[] = [
   {
-    id: 'labelled-lines',
-    label: 'Field: value lines',
-    description: 'Each selected column becomes its own line.',
+    id: "labelled-lines",
+    label: "Field: value lines",
+    description: "Each selected column becomes its own line.",
     template: [
-      'Process the following CSV row.',
-      '',
-      '{{selected_labelled}}',
-      '',
-      'Return only the final answer for the response column.',
-    ].join('\n'),
+      "Process the following CSV row.",
+      "",
+      "{{selected_labelled}}",
+      "",
+      "Return only the final answer for the response column.",
+    ].join("\n"),
   },
   {
-    id: 'joined-inline',
-    label: 'Single-line concatenation',
-    description: 'Selected column values joined on a single line.',
+    id: "joined-inline",
+    label: "Single-line concatenation",
+    description: "Selected column values joined on a single line.",
     template: [
-      'Process this row:',
-      '{{selected_joined}}',
-      '',
-      'Return only the final answer.',
-    ].join('\n'),
+      "Process this row:",
+      "{{selected_joined}}",
+      "",
+      "Return only the final answer.",
+    ].join("\n"),
   },
   {
-    id: 'json-object',
-    label: 'Compact JSON object',
-    description: 'Selected columns rendered as JSON.',
+    id: "json-object",
+    label: "Compact JSON object",
+    description: "Selected columns rendered as JSON.",
     template: [
-      'Process this JSON row object:',
-      '{{selected_json}}',
-      '',
-      'Return only the final answer.',
-    ].join('\n'),
+      "Process this JSON row object:",
+      "{{selected_json}}",
+      "",
+      "Return only the final answer.",
+    ].join("\n"),
   },
   {
-    id: 'instruction-heavy',
-    label: 'Instruction + row details',
-    description: 'Longer prompt suitable for more complex extraction.',
+    id: "instruction-heavy",
+    label: "Instruction + row details",
+    description: "Longer prompt suitable for more complex extraction.",
     template: [
-      'You are processing one row from a CSV file.',
-      'Use only the row values below.',
-      'Do not invent missing facts.',
-      '',
-      '{{selected_labelled}}',
-      '',
-      'Return a single response suitable for storage in a CSV column called response.',
-    ].join('\n'),
+      "You are processing one row from a CSV file.",
+      "Use only the row values below.",
+      "Do not invent missing facts.",
+      "",
+      "{{selected_labelled}}",
+      "",
+      "Return a single response suitable for storage in a CSV column called response.",
+    ].join("\n"),
   },
 ];
