@@ -68,6 +68,8 @@ export type InferenceConfig = {
   reasoningEffort: "on" | "low" | "medium" | "high";
   maxRetries: number;
   stopOnError: boolean;
+  limitRows: boolean;
+  rowLimit: number;
 };
 
 export type ProcessingStats = {

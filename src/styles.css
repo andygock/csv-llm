@@ -286,6 +286,25 @@ pre,
   margin-top: 0;
 }
 
+.row-limit-control {
+  flex-wrap: wrap;
+}
+
+.run-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.run-control-row > * {
+  flex: 1 1 260px;
+}
+
+.compact-number {
+  max-width: 72px;
+}
+
 .notice {
   border: 1px solid var(--border-color);
   padding: 8px;
@@ -354,8 +373,8 @@ pre,
 }
 
 label:not(.button) {
-  display: flex;
-  flex-direction: column;
+  /* display: flex; */
+  /* flex-direction: column; */
   gap: 4px;
   font-size: 12px;
 }

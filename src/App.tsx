@@ -42,6 +42,7 @@ const DEFAULT_TEMPLATE =
   FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
 const RECENT_LOG_LIMIT = 300;
 const PREVIEW_ROW_LIMIT = 25;
+const DEFAULT_RUN_ROW_LIMIT = 10;
 const endpointOptions: EndpointType[] = [
   "responses",
   "chat/completions",
@@ -61,6 +62,8 @@ const createInitialConfig = (): InferenceConfig => ({
   reasoningEffort: "medium",
   maxRetries: 1,
   stopOnError: false,
+  limitRows: false,
+  rowLimit: DEFAULT_RUN_ROW_LIMIT,
 });
 
 const createInitialActivity = (): CurrentActivity => ({
@@ -452,19 +455,29 @@ export default function App() {
       return;
     }
 
+    // Snapshot the target row count at run start so edits to the limit control
+    // while processing cannot change the active loop unexpectedly.
+    const rowsToProcess = config.limitRows
+      ? Math.min(rows.length, Math.max(1, Math.floor(config.rowLimit)))
+      : rows.length;
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
     runningRef.current = true;
     setGlobalError("");
     setProcessingState("running");
-    setStats((current) => ({ ...current, total: rows.length }));
-    addLog("Processing started.", "info");
+    setStats((current) => ({ ...current, total: rowsToProcess }));
+    addLog(
+      config.limitRows
+        ? `Processing started for first ${rowsToProcess} row${rowsToProcess === 1 ? "" : "s"}.`
+        : "Processing started.",
+      "info",
+    );
 
     let processed = 0;
     let success = 0;
     let failed = 0;
 
-    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    for (let rowIndex = 0; rowIndex < rowsToProcess; rowIndex += 1) {
       if (shouldCancelRef.current) {
         runningRef.current = false;
         setProcessingState("cancelled");
@@ -517,7 +530,7 @@ export default function App() {
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
       setActivity({ rowIndex, prompt, thinking: "", response: "", error: "" });
       setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
-      addLog(`Row ${rowIndex + 1}/${rows.length}: sending request.`, "info");
+      addLog(`Row ${rowIndex + 1}/${rowsToProcess}: sending request.`, "info");
       const startTime = performance.now();
 
       let lastError = "";
@@ -590,7 +603,7 @@ export default function App() {
             } catch (err) {
               // streaming failed: fall back to synchronous call (will be handled below)
               addLog(
-                `Row ${rowIndex + 1}/${rows.length}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
+                `Row ${rowIndex + 1}/${rowsToProcess}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
                 "warn",
               );
               // continue to call inferSingleRow below as fallback
@@ -667,7 +680,7 @@ export default function App() {
           } catch (err) {
             // ignore aggregation errors
           }
-          addLog(`Row ${rowIndex + 1}/${rows.length}: success.`, "success");
+          addLog(`Row ${rowIndex + 1}/${rowsToProcess}: success.`, "success");
           break;
         } catch (error) {
           lastError =
@@ -682,7 +695,7 @@ export default function App() {
 
           if (attempt < config.maxRetries) {
             addLog(
-              `Row ${rowIndex + 1}/${rows.length}: retry ${attempt + 1} after error: ${lastError}`,
+              `Row ${rowIndex + 1}/${rowsToProcess}: retry ${attempt + 1} after error: ${lastError}`,
               "warn",
             );
             await sleep(400);
@@ -701,7 +714,7 @@ export default function App() {
           currentRowIndex: rowIndex,
         }));
         addLog(
-          `Row ${rowIndex + 1}/${rows.length}: failed. ${lastError}`,
+          `Row ${rowIndex + 1}/${rowsToProcess}: failed. ${lastError}`,
           "error",
         );
         if (config.stopOnError) {
@@ -1147,19 +1160,55 @@ export default function App() {
             </label>
           </div>
 
-          <label className="checkbox-item compact-row">
-            <input
-              type="checkbox"
-              checked={config.stopOnError}
-              onChange={(event) =>
-                setConfig((current) => ({
-                  ...current,
-                  stopOnError: event.target.checked,
-                }))
-              }
-            />
-            <span>Stop entire run on first row error</span>
-          </label>
+          <div className="run-control-row">
+            <label className="checkbox-item compact-row">
+              <input
+                type="checkbox"
+                checked={config.stopOnError}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    stopOnError: event.target.checked,
+                  }))
+                }
+              />
+              <span>Stop entire run on first row error</span>
+            </label>
+
+            <div className="checkbox-item compact-row row-limit-control">
+              <label className="compact-row">
+                <input
+                  type="checkbox"
+                  checked={config.limitRows}
+                  onChange={(event) =>
+                    setConfig((current) => ({
+                      ...current,
+                      limitRows: event.target.checked,
+                    }))
+                  }
+                />
+                <span>Run first</span>
+              </label>
+              <input
+                aria-label="Maximum rows to run"
+                className="compact-number"
+                type="number"
+                min="1"
+                value={config.rowLimit}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    rowLimit: clampNumber(
+                      Number(event.target.value),
+                      current.rowLimit,
+                      1,
+                    ),
+                  }))
+                }
+              />
+              <span>rows only</span>
+            </div>
+          </div>
 
           {modelsError ? (
             <div className="notice error">{modelsError}</div>
