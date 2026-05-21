@@ -66,6 +66,15 @@ export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = mergePromptPresets(
   CUSTOM_SYSTEM_PROMPT_PRESETS,
 );
 
+// Prefer the first custom preset when a local install-specific preset file exists.
+// This lets custom installs start from their own default prompt without changing
+// the built-in preset list order.
+export const DEFAULT_SYSTEM_PROMPT_PRESET =
+  CUSTOM_SYSTEM_PROMPT_PRESETS[0] ?? SYSTEM_PROMPT_PRESETS[0];
+
+export const DEFAULT_SYSTEM_PROMPT =
+  DEFAULT_SYSTEM_PROMPT_PRESET?.value ?? "";
+
 export const FORMATTER_PRESETS: FormatterPreset[] = [
   {
     id: "labelled-lines",

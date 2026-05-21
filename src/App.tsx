@@ -13,7 +13,12 @@ import {
   extractFromResponsesApi,
 } from "./lib/llm";
 import { renderPromptTemplate } from "./lib/template";
-import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "./data/presets";
+import {
+  DEFAULT_SYSTEM_PROMPT,
+  DEFAULT_SYSTEM_PROMPT_PRESET,
+  FORMATTER_PRESETS,
+  SYSTEM_PROMPT_PRESETS,
+} from "./data/presets";
 import type {
   CsvRow,
   CurrentActivity,
@@ -31,19 +36,19 @@ const ENV_DEFAULTS = {
   baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234",
   endpoint:
     (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) ||
-    "completions",
+    "responses",
   model: import.meta.env.VITE_LLM_MODEL || "",
   apiKey: import.meta.env.VITE_LLM_API_KEY || "",
   timeoutMs: Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
 };
 
-const DEFAULT_SYSTEM_PROMPT = SYSTEM_PROMPT_PRESETS[0]?.value ?? "";
 const DEFAULT_TEMPLATE =
   FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
 const RECENT_LOG_LIMIT = 300;
 const PREVIEW_ROW_LIMIT = 25;
 const DEFAULT_RUN_ROW_LIMIT = 10;
 const GITHUB_URL = "https://github.com/andygock/csv-llm";
+const APP_TITLE = "CSV LLM Processor";
 const endpointOptions: EndpointType[] = [
   "responses",
   "chat/completions",
@@ -106,7 +111,7 @@ export default function App() {
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [promptTemplate, setPromptTemplate] = useState(DEFAULT_TEMPLATE);
   const [systemPresetId, setSystemPresetId] = useState(
-    SYSTEM_PROMPT_PRESETS[0]?.id ?? "",
+    DEFAULT_SYSTEM_PROMPT_PRESET?.id ?? "",
   );
   const [formatterPresetId, setFormatterPresetId] = useState(
     FORMATTER_PRESETS[0]?.id ?? "",
@@ -296,6 +301,22 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    // Keep the browser tab title aligned with the active run progress.
+    // stats.total is already capped by the user-selected row limit.
+    if (processingState === "running" || processingState === "paused") {
+      const totalRows = Math.max(stats.total, 0);
+      const completedPct =
+        totalRows > 0
+          ? Math.min(100, Math.round((stats.processed / totalRows) * 100))
+          : 0;
+      document.title = `${completedPct}% - ${APP_TITLE}`;
+      return;
+    }
+
+    document.title = APP_TITLE;
+  }, [processingState, stats.processed, stats.total]);
+
   const handleParsedSpreadsheet = useCallback(
     async (file: File) => {
       resetProcessingState();
@@ -448,186 +469,282 @@ export default function App() {
     selectedColumns.length,
   ]);
 
-  const processRows = useCallback(async (runRows: CsvRow[] = rows) => {
-    const validationError = validateBeforeRun();
-    if (validationError) {
-      setGlobalError(validationError);
-      addLog(validationError, "error");
-      return;
-    }
-
-    // Snapshot the target row count at run start so edits to the limit control
-    // while processing cannot change the active loop unexpectedly.
-    const rowsToProcess = config.limitRows
-      ? Math.min(runRows.length, Math.max(1, Math.floor(config.rowLimit)))
-      : runRows.length;
-    shouldPauseRef.current = false;
-    shouldCancelRef.current = false;
-    runningRef.current = true;
-    setGlobalError("");
-    setProcessingState("running");
-    setStats((current) => ({ ...current, total: rowsToProcess }));
-    addLog(
-      config.limitRows
-        ? `Processing started for first ${rowsToProcess} row${rowsToProcess === 1 ? "" : "s"}.`
-        : "Processing started.",
-      "info",
-    );
-
-    let processed = 0;
-    let success = 0;
-    let failed = 0;
-
-    for (let rowIndex = 0; rowIndex < rowsToProcess; rowIndex += 1) {
-      if (shouldCancelRef.current) {
-        runningRef.current = false;
-        setProcessingState("cancelled");
-        setStats((current) => ({
-          ...current,
-          processed,
-          success,
-          failed,
-          currentRowIndex: null,
-        }));
-        setActivity((current) => ({
-          ...current,
-          rowIndex: null,
-          error: "Cancelled by user.",
-        }));
-        addLog("Processing cancelled.", "warn");
+  const processRows = useCallback(
+    async (runRows: CsvRow[] = rows) => {
+      const validationError = validateBeforeRun();
+      if (validationError) {
+        setGlobalError(validationError);
+        addLog(validationError, "error");
         return;
       }
 
-      while (shouldPauseRef.current) {
-        runningRef.current = false;
-        setProcessingState("paused");
-        await sleep(120);
-        if (shouldCancelRef.current) break;
-      }
-
-      if (shouldCancelRef.current) {
-        runningRef.current = false;
-        setProcessingState("cancelled");
-        setStats((current) => ({
-          ...current,
-          processed,
-          success,
-          failed,
-          currentRowIndex: null,
-        }));
-        setActivity((current) => ({
-          ...current,
-          rowIndex: null,
-          error: "Cancelled by user.",
-        }));
-        addLog("Processing cancelled.", "warn");
-        return;
-      }
-
+      // Snapshot the target row count at run start so edits to the limit control
+      // while processing cannot change the active loop unexpectedly.
+      const rowsToProcess = config.limitRows
+        ? Math.min(runRows.length, Math.max(1, Math.floor(config.rowLimit)))
+        : runRows.length;
+      shouldPauseRef.current = false;
+      shouldCancelRef.current = false;
       runningRef.current = true;
+      setGlobalError("");
       setProcessingState("running");
+      setStats((current) => ({ ...current, total: rowsToProcess }));
+      addLog(
+        config.limitRows
+          ? `Processing started for first ${rowsToProcess} row${rowsToProcess === 1 ? "" : "s"}.`
+          : "Processing started.",
+        "info",
+      );
 
-      const row = runRows[rowIndex];
-      const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
-      setActivity({ rowIndex, prompt, thinking: "", response: "", error: "" });
-      setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
-      addLog(`Row ${rowIndex + 1}/${rowsToProcess}: sending request.`, "info");
-      const startTime = performance.now();
+      let processed = 0;
+      let success = 0;
+      let failed = 0;
 
-      let lastError = "";
-      let resolved = false;
+      for (let rowIndex = 0; rowIndex < rowsToProcess; rowIndex += 1) {
+        if (shouldCancelRef.current) {
+          runningRef.current = false;
+          setProcessingState("cancelled");
+          setStats((current) => ({
+            ...current,
+            processed,
+            success,
+            failed,
+            currentRowIndex: null,
+          }));
+          setActivity((current) => ({
+            ...current,
+            rowIndex: null,
+            error: "Cancelled by user.",
+          }));
+          addLog("Processing cancelled.", "warn");
+          return;
+        }
 
-      for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
-        try {
-          let result: RowResult | null = null;
+        while (shouldPauseRef.current) {
+          runningRef.current = false;
+          setProcessingState("paused");
+          await sleep(120);
+          if (shouldCancelRef.current) break;
+        }
 
-          // Try streaming first when using the Responses API (server supports SSE)
-          if (config.endpoint === "responses" && attempt === 0) {
-            try {
-              let lastParsed: RowResult | null = null;
-              let lastFull = "";
+        if (shouldCancelRef.current) {
+          runningRef.current = false;
+          setProcessingState("cancelled");
+          setStats((current) => ({
+            ...current,
+            processed,
+            success,
+            failed,
+            currentRowIndex: null,
+          }));
+          setActivity((current) => ({
+            ...current,
+            rowIndex: null,
+            error: "Cancelled by user.",
+          }));
+          addLog("Processing cancelled.", "warn");
+          return;
+        }
 
-              await new Promise<void>((resolve, reject) => {
-                const onDelta = (
-                  delta: string,
-                  full: string,
-                  raw?: Record<string, unknown>,
-                ) => {
-                  lastFull = full;
-                  if (raw) {
-                    lastParsed = extractFromResponsesApi(raw);
-                  }
+        runningRef.current = true;
+        setProcessingState("running");
 
-                  setActivity((current) => ({
-                    ...current,
-                    response: full,
-                    thinking: lastParsed
-                      ? lastParsed.thinkingText
-                      : current.thinking,
-                  }));
+        const row = runRows[rowIndex];
+        const prompt = renderPromptTemplate(
+          promptTemplate,
+          row,
+          selectedColumns,
+        );
+        setActivity({
+          rowIndex,
+          prompt,
+          thinking: "",
+          response: "",
+          error: "",
+        });
+        setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
+        addLog(
+          `Row ${rowIndex + 1}/${rowsToProcess}: sending request.`,
+          "info",
+        );
+        const startTime = performance.now();
 
-                  setRows((current) =>
-                    current.map((currentRow, index) =>
-                      index === rowIndex
-                        ? { ...currentRow, response: full }
-                        : currentRow,
-                    ),
+        let lastError = "";
+        let resolved = false;
+
+        for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
+          try {
+            let result: RowResult | null = null;
+
+            // Try streaming first when using the Responses API (server supports SSE)
+            if (config.endpoint === "responses" && attempt === 0) {
+              try {
+                let lastParsed: RowResult | null = null;
+                let lastFull = "";
+
+                await new Promise<void>((resolve, reject) => {
+                  const onDelta = (
+                    delta: string,
+                    full: string,
+                    raw?: Record<string, unknown>,
+                  ) => {
+                    lastFull = full;
+                    if (raw) {
+                      lastParsed = extractFromResponsesApi(raw);
+                    }
+
+                    setActivity((current) => ({
+                      ...current,
+                      response: full,
+                      thinking: lastParsed
+                        ? lastParsed.thinkingText
+                        : current.thinking,
+                    }));
+
+                    setRows((current) =>
+                      current.map((currentRow, index) =>
+                        index === rowIndex
+                          ? { ...currentRow, response: full }
+                          : currentRow,
+                      ),
+                    );
+                  };
+
+                  const onComplete = (_full: string) => {
+                    resolve();
+                  };
+
+                  const onError = (err: Error) => {
+                    reject(err);
+                  };
+
+                  void streamInfer(
+                    config,
+                    systemPrompt,
+                    prompt,
+                    onDelta,
+                    onComplete,
+                    onError,
                   );
-                };
+                });
 
-                const onComplete = (_full: string) => {
-                  resolve();
-                };
-
-                const onError = (err: Error) => {
-                  reject(err);
-                };
-
-                void streamInfer(
-                  config,
-                  systemPrompt,
-                  prompt,
-                  onDelta,
-                  onComplete,
-                  onError,
+                // Use the last parsed frame/text from the stream as the final result
+                const lastParsedResult = lastParsed as RowResult | null;
+                const finalText =
+                  lastFull || (runRows[rowIndex]?.response ?? "");
+                result = {
+                  responseText: finalText,
+                  thinkingText: lastParsedResult?.thinkingText ?? "",
+                  raw: lastParsedResult?.raw ?? {},
+                } as RowResult;
+              } catch (err) {
+                // streaming failed: fall back to synchronous call (will be handled below)
+                addLog(
+                  `Row ${rowIndex + 1}/${rowsToProcess}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
+                  "warn",
                 );
-              });
+                // continue to call inferSingleRow below as fallback
+              }
+            }
 
-              // Use the last parsed frame/text from the stream as the final result
-              const lastParsedResult = lastParsed as RowResult | null;
-              const finalText = lastFull || (runRows[rowIndex]?.response ?? "");
-              result = {
-                responseText: finalText,
-                thinkingText: lastParsedResult?.thinkingText ?? "",
-                raw: lastParsedResult?.raw ?? {},
-              } as RowResult;
+            if (!result) {
+              result = await inferSingleRow(config, systemPrompt, prompt);
+            }
+            processed += 1;
+            success += 1;
+            resolved = true;
+
+            setRows((current) =>
+              current.map((currentRow, index) =>
+                index === rowIndex
+                  ? {
+                      ...currentRow,
+                      response: result.responseText,
+                    }
+                  : currentRow,
+              ),
+            );
+            setStats((current) => ({
+              ...current,
+              processed,
+              success,
+              failed,
+              currentRowIndex: rowIndex,
+            }));
+            setActivity({
+              rowIndex,
+              prompt,
+              thinking: result.thinkingText,
+              response: result.responseText,
+              error: "",
+            });
+            try {
+              const bIn = (result.bytesIn ?? 0) as number;
+              const bOut = (result.bytesOut ?? 0) as number;
+              const duration = Math.round(performance.now() - startTime);
+              result.durationMs = duration;
+
+              const hasTokenUsage =
+                result.tokens?.prompt_tokens != null ||
+                result.tokens?.completion_tokens != null ||
+                result.tokens?.total_tokens != null;
+
+              const promptTokens = result.tokens?.prompt_tokens ?? 0;
+              const completionTokens = result.tokens?.completion_tokens ?? 0;
+              const totalTokens =
+                result.tokens?.total_tokens ??
+                (hasTokenUsage ? promptTokens + completionTokens : 0);
+
+              setTokenStats((current) => ({
+                totalPromptTokens: hasTokenUsage
+                  ? current.totalPromptTokens + promptTokens
+                  : current.totalPromptTokens,
+                totalCompletionTokens: hasTokenUsage
+                  ? current.totalCompletionTokens + completionTokens
+                  : current.totalCompletionTokens,
+                totalTokens: hasTokenUsage
+                  ? current.totalTokens + totalTokens
+                  : current.totalTokens,
+                totalBytesIn: current.totalBytesIn + bIn,
+                totalBytesOut: current.totalBytesOut + bOut,
+                perRowTokens: hasTokenUsage
+                  ? [...current.perRowTokens, totalTokens]
+                  : current.perRowTokens,
+                tokensAvailable: current.tokensAvailable || hasTokenUsage,
+                totalDurationMs: (current.totalDurationMs ?? 0) + duration,
+                perRowDurations: [...(current.perRowDurations ?? []), duration],
+              }));
             } catch (err) {
-              // streaming failed: fall back to synchronous call (will be handled below)
+              // ignore aggregation errors
+            }
+            addLog(`Row ${rowIndex + 1}/${rowsToProcess}: success.`, "success");
+            break;
+          } catch (error) {
+            lastError =
+              error instanceof Error
+                ? error.message
+                : "Unknown inference error.";
+            setActivity({
+              rowIndex,
+              prompt,
+              thinking: "",
+              response: "",
+              error: lastError,
+            });
+
+            if (attempt < config.maxRetries) {
               addLog(
-                `Row ${rowIndex + 1}/${rowsToProcess}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
+                `Row ${rowIndex + 1}/${rowsToProcess}: retry ${attempt + 1} after error: ${lastError}`,
                 "warn",
               );
-              // continue to call inferSingleRow below as fallback
+              await sleep(400);
             }
           }
+        }
 
-          if (!result) {
-            result = await inferSingleRow(config, systemPrompt, prompt);
-          }
+        if (!resolved) {
           processed += 1;
-          success += 1;
-          resolved = true;
-
-          setRows((current) =>
-            current.map((currentRow, index) =>
-              index === rowIndex
-                ? {
-                    ...currentRow,
-                    response: result.responseText,
-                  }
-                : currentRow,
-            ),
-          );
+          failed += 1;
           setStats((current) => ({
             ...current,
             processed,
@@ -635,118 +752,41 @@ export default function App() {
             failed,
             currentRowIndex: rowIndex,
           }));
-          setActivity({
-            rowIndex,
-            prompt,
-            thinking: result.thinkingText,
-            response: result.responseText,
-            error: "",
-          });
-          try {
-            const bIn = (result.bytesIn ?? 0) as number;
-            const bOut = (result.bytesOut ?? 0) as number;
-            const duration = Math.round(performance.now() - startTime);
-            result.durationMs = duration;
-
-            const hasTokenUsage =
-              result.tokens?.prompt_tokens != null ||
-              result.tokens?.completion_tokens != null ||
-              result.tokens?.total_tokens != null;
-
-            const promptTokens = result.tokens?.prompt_tokens ?? 0;
-            const completionTokens = result.tokens?.completion_tokens ?? 0;
-            const totalTokens =
-              result.tokens?.total_tokens ??
-              (hasTokenUsage ? promptTokens + completionTokens : 0);
-
-            setTokenStats((current) => ({
-              totalPromptTokens: hasTokenUsage
-                ? current.totalPromptTokens + promptTokens
-                : current.totalPromptTokens,
-              totalCompletionTokens: hasTokenUsage
-                ? current.totalCompletionTokens + completionTokens
-                : current.totalCompletionTokens,
-              totalTokens: hasTokenUsage
-                ? current.totalTokens + totalTokens
-                : current.totalTokens,
-              totalBytesIn: current.totalBytesIn + bIn,
-              totalBytesOut: current.totalBytesOut + bOut,
-              perRowTokens: hasTokenUsage
-                ? [...current.perRowTokens, totalTokens]
-                : current.perRowTokens,
-              tokensAvailable: current.tokensAvailable || hasTokenUsage,
-              totalDurationMs: (current.totalDurationMs ?? 0) + duration,
-              perRowDurations: [...(current.perRowDurations ?? []), duration],
-            }));
-          } catch (err) {
-            // ignore aggregation errors
-          }
-          addLog(`Row ${rowIndex + 1}/${rowsToProcess}: success.`, "success");
-          break;
-        } catch (error) {
-          lastError =
-            error instanceof Error ? error.message : "Unknown inference error.";
-          setActivity({
-            rowIndex,
-            prompt,
-            thinking: "",
-            response: "",
-            error: lastError,
-          });
-
-          if (attempt < config.maxRetries) {
-            addLog(
-              `Row ${rowIndex + 1}/${rowsToProcess}: retry ${attempt + 1} after error: ${lastError}`,
-              "warn",
-            );
-            await sleep(400);
+          addLog(
+            `Row ${rowIndex + 1}/${rowsToProcess}: failed. ${lastError}`,
+            "error",
+          );
+          if (config.stopOnError) {
+            runningRef.current = false;
+            setProcessingState("error");
+            setGlobalError(lastError);
+            return;
           }
         }
       }
 
-      if (!resolved) {
-        processed += 1;
-        failed += 1;
-        setStats((current) => ({
-          ...current,
-          processed,
-          success,
-          failed,
-          currentRowIndex: rowIndex,
-        }));
-        addLog(
-          `Row ${rowIndex + 1}/${rowsToProcess}: failed. ${lastError}`,
-          "error",
-        );
-        if (config.stopOnError) {
-          runningRef.current = false;
-          setProcessingState("error");
-          setGlobalError(lastError);
-          return;
-        }
-      }
-    }
-
-    runningRef.current = false;
-    setProcessingState("completed");
-    setStats((current) => ({
-      ...current,
-      processed,
-      success,
-      failed,
-      currentRowIndex: null,
-    }));
-    setActivity((current) => ({ ...current, rowIndex: null }));
-    addLog("Processing completed.", "success");
-  }, [
-    addLog,
-    config,
-    promptTemplate,
-    selectedColumns,
-    systemPrompt,
-    validateBeforeRun,
-    rows,
-  ]);
+      runningRef.current = false;
+      setProcessingState("completed");
+      setStats((current) => ({
+        ...current,
+        processed,
+        success,
+        failed,
+        currentRowIndex: null,
+      }));
+      setActivity((current) => ({ ...current, rowIndex: null }));
+      addLog("Processing completed.", "success");
+    },
+    [
+      addLog,
+      config,
+      promptTemplate,
+      selectedColumns,
+      systemPrompt,
+      validateBeforeRun,
+      rows,
+    ],
+  );
 
   const handleStart = useCallback(async () => {
     if (processingState === "running") return;
