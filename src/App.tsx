@@ -6,6 +6,7 @@ import {
   stripSpreadsheetExtension,
   type SpreadsheetFormat,
 } from "./lib/csv";
+import { HelpDialog } from "./components/HelpDialog";
 import {
   fetchModels,
   inferSingleRow,
@@ -92,6 +93,122 @@ const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
     .filter(Boolean) ?? [];
 const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
   getColumnHeadingSelectors(preset).length > 0;
+
+const inferenceHelp = {
+  baseUrl: (
+    <>
+      <p>The root URL for the LLM server, for example <code>http://127.0.0.1:1234</code>.</p>
+      <p>All requests are sent relative to this address.</p>
+    </>
+  ),
+  endpoint: (
+    <>
+      <p>Selects which API shape the app should call.</p>
+      <p>
+        <strong>Responses</strong> is the current default for new projects.
+        It is the most capable OpenAI API shape and supports text, images,
+        tools, and structured outputs. See the{" "}
+        <a
+          href="https://platform.openai.com/docs/api-reference/responses/retrieve"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Responses API reference
+        </a>{" "}
+        and{" "}
+        <a
+          href="https://platform.openai.com/docs/guides/responses-vs-chat-completions"
+          rel="noreferrer"
+          target="_blank"
+        >
+          migration guide
+        </a>
+        .
+      </p>
+      <p>
+        <strong>Chat Completions</strong> is the older message-based API. Use
+        it when your server expects a <code>messages</code> array or when you
+        are maintaining an existing integration. OpenAI recommends Responses
+        for new work. See the{" "}
+        <a
+          href="https://platform.openai.com/docs/api-reference/chat/create-chat-completion"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Chat Completions reference
+        </a>
+        .
+      </p>
+      <p>
+        <strong>Completions</strong> is the legacy prompt-based API. It sends
+        a single freeform <code>prompt</code> string instead of chat messages
+        and is mainly kept for older instruct-style models. See the{" "}
+        <a
+          href="https://platform.openai.com/docs/guides/completions"
+          rel="noreferrer"
+          target="_blank"
+        >
+          Completions guide
+        </a>
+        .
+      </p>
+    </>
+  ),
+  model: (
+    <>
+      <p>The exact model identifier exposed by the provider.</p>
+      <p>If the server supports model listing, this field can be filled from the refresh action.</p>
+    </>
+  ),
+  apiKey: (
+    <>
+      <p>Optional authentication token used when the server requires one.</p>
+      <p>Leave this blank when your endpoint does not need authorization.</p>
+    </>
+  ),
+  timeoutMs: (
+    <>
+      <p>How long to wait for each request before treating it as failed.</p>
+      <p>Increase this if your model is slow to respond.</p>
+    </>
+  ),
+  temperature: (
+    <>
+      <p>Controls how random the output is.</p>
+      <p>Lower values are more deterministic. Higher values are more varied.</p>
+    </>
+  ),
+  maxOutputTokens: (
+    <>
+      <p>Caps the number of tokens the model can generate in one response.</p>
+      <p>Raise this when your rows need longer answers.</p>
+    </>
+  ),
+  reasoningEffort: (
+    <>
+      <p>Hints how much effort the model should spend when the endpoint supports reasoning controls.</p>
+      <p>Some providers ignore this setting entirely.</p>
+    </>
+  ),
+  maxRetries: (
+    <>
+      <p>How many extra attempts to make when a row fails.</p>
+      <p>Each retry re-runs the row from scratch.</p>
+    </>
+  ),
+  stopOnError: (
+    <>
+      <p>Stops the whole run as soon as one row fails.</p>
+      <p>Turn this off if you want later rows to continue even when one row errors.</p>
+    </>
+  ),
+  limitRows: (
+    <>
+      <p>Runs only the first few rows instead of the whole file.</p>
+      <p>This is useful for testing prompt changes before processing everything.</p>
+    </>
+  ),
+} as const;
 
 export default function App() {
   const [config, setConfig] = useState<InferenceConfig>(createInitialConfig);
@@ -1055,7 +1172,10 @@ export default function App() {
 
           <div className="form-grid compact">
             <label>
-              <span>Base URL</span>
+              <span className="field-label-row">
+                <span>Base URL</span>
+                <HelpDialog title="Base URL">{inferenceHelp.baseUrl}</HelpDialog>
+              </span>
               <input
                 value={config.baseUrl}
                 onChange={(event) =>
@@ -1068,7 +1188,10 @@ export default function App() {
               />
             </label>
             <label>
-              <span>Endpoint</span>
+              <span className="field-label-row">
+                <span>Endpoint</span>
+                <HelpDialog title="Endpoint">{inferenceHelp.endpoint}</HelpDialog>
+              </span>
               <select
                 value={config.endpoint}
                 onChange={(event) =>
@@ -1086,7 +1209,10 @@ export default function App() {
               </select>
             </label>
             <label>
-              <span>Model</span>
+              <span className="field-label-row">
+                <span>Model</span>
+                <HelpDialog title="Model">{inferenceHelp.model}</HelpDialog>
+              </span>
               <input
                 list="model-list"
                 value={config.model}
@@ -1105,7 +1231,10 @@ export default function App() {
               </datalist>
             </label>
             <label>
-              <span>API key</span>
+              <span className="field-label-row">
+                <span>API key</span>
+                <HelpDialog title="API key">{inferenceHelp.apiKey}</HelpDialog>
+              </span>
               <input
                 type="password"
                 value={config.apiKey}
@@ -1119,7 +1248,10 @@ export default function App() {
               />
             </label>
             <label>
-              <span>Timeout ms</span>
+              <span className="field-label-row">
+                <span>Timeout ms</span>
+                <HelpDialog title="Timeout ms">{inferenceHelp.timeoutMs}</HelpDialog>
+              </span>
               <input
                 type="number"
                 value={config.timeoutMs}
@@ -1136,7 +1268,12 @@ export default function App() {
               />
             </label>
             <label>
-              <span>Temperature</span>
+              <span className="field-label-row">
+                <span>Temperature</span>
+                <HelpDialog title="Temperature">
+                  {inferenceHelp.temperature}
+                </HelpDialog>
+              </span>
               <input
                 type="number"
                 step="0.1"
@@ -1155,7 +1292,12 @@ export default function App() {
               />
             </label>
             <label>
-              <span>Max output tokens</span>
+              <span className="field-label-row">
+                <span>Max output tokens</span>
+                <HelpDialog title="Max output tokens">
+                  {inferenceHelp.maxOutputTokens}
+                </HelpDialog>
+              </span>
               <input
                 type="number"
                 min="1"
@@ -1173,7 +1315,12 @@ export default function App() {
               />
             </label>
             <label>
-              <span>Reasoning effort</span>
+              <span className="field-label-row">
+                <span>Reasoning effort</span>
+                <HelpDialog title="Reasoning effort">
+                  {inferenceHelp.reasoningEffort}
+                </HelpDialog>
+              </span>
               <select
                 value={config.reasoningEffort}
                 onChange={(event) =>
@@ -1195,7 +1342,12 @@ export default function App() {
               </select>
             </label>
             <label>
-              <span>Retries per row</span>
+              <span className="field-label-row">
+                <span>Retries per row</span>
+                <HelpDialog title="Retries per row">
+                  {inferenceHelp.maxRetries}
+                </HelpDialog>
+              </span>
               <input
                 type="number"
                 min="0"
@@ -1226,7 +1378,12 @@ export default function App() {
                   }))
                 }
               />
-              <span>Stop entire run on first row error</span>
+              <span className="field-label-row">
+                <span>Stop entire run on first row error</span>
+                <HelpDialog title="Stop on first error">
+                  {inferenceHelp.stopOnError}
+                </HelpDialog>
+              </span>
             </label>
 
             <div className="checkbox-item compact-row row-limit-control">
@@ -1241,7 +1398,12 @@ export default function App() {
                     }))
                   }
                 />
-                <span>Run first</span>
+                <span className="field-label-row">
+                  <span>Run first</span>
+                  <HelpDialog title="Limit rows">
+                    {inferenceHelp.limitRows}
+                  </HelpDialog>
+                </span>
               </label>
               <input
                 aria-label="Maximum rows to run"

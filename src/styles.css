@@ -20,6 +20,8 @@
   --th-bg: #f0f0f0;
   --progress-track-bg: #e9e9e9;
   --cell-border: #e6e6e6;
+  --link-color: #0b57d0;
+  --link-hover-color: #083b8a;
   --toggle-bg: rgba(0, 0, 0, 0.6);
   --toggle-color: #ffffff;
   --space-1: 4px;
@@ -262,6 +264,110 @@ pre,
 
 .panel-header select:focus {
   outline: 1px solid #9a9a9a;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.field-label-row > span:first-child {
+  min-width: 0;
+}
+
+.help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--muted-color);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.help-trigger:hover {
+  background: #1f1f1f;
+}
+
+.help-trigger:focus-visible {
+  outline: 1px solid #9a9a9a;
+  outline-offset: 2px;
+}
+
+.help-dialog {
+  width: min(100vw - 2rem, 480px);
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+.help-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.help-dialog-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border: 1px solid var(--border-color);
+  background: var(--panel-bg);
+  color: var(--text-color);
+  padding: var(--space-4);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.help-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.help-dialog-header h3 {
+  margin: 0;
+  font-size: var(--font-sm);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.help-dialog-close {
+  flex: 0 0 auto;
+}
+
+.help-dialog-body {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--font-xs);
+  color: var(--muted-color);
+}
+
+.help-dialog-body p {
+  margin: 0;
+}
+
+.help-dialog-body code {
+  font-size: 0.95em;
+}
+
+.help-dialog-body a {
+  color: var(--link-color);
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+.help-dialog-body a:hover {
+  color: var(--link-hover-color);
 }
 
 .stack {
@@ -663,6 +769,8 @@ html[data-theme="dark"] {
   --th-bg: #2c313a; /* table header */
   --progress-track-bg: #2c313a;
   --cell-border: #2b3036;
+  --link-color: #8ab4f8;
+  --link-hover-color: #b6ccff;
   --toggle-bg: rgba(255, 255, 255, 0.04);
   --toggle-color: #abb2bf;
   /* One Dark Pro accents */
