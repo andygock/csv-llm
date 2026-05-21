@@ -43,6 +43,7 @@ const DEFAULT_TEMPLATE =
 const RECENT_LOG_LIMIT = 300;
 const PREVIEW_ROW_LIMIT = 25;
 const DEFAULT_RUN_ROW_LIMIT = 10;
+const GITHUB_URL = "https://github.com/andygock/csv-llm";
 const endpointOptions: EndpointType[] = [
   "responses",
   "chat/completions",
@@ -813,9 +814,8 @@ export default function App() {
     () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
     [systemPresetId],
   );
-  const selectedSystemPresetColumnHeadingSelectors = getColumnHeadingSelectors(
-    selectedSystemPreset,
-  );
+  const selectedSystemPresetColumnHeadingSelectors =
+    getColumnHeadingSelectors(selectedSystemPreset);
 
   const usedRowsWithUsage = tokenStats.perRowTokens.length;
   const avgTokensPerRow =
@@ -847,8 +847,8 @@ export default function App() {
         <div>
           <h1>Spreadsheet LLM Processor</h1>
           <p>
-            Local desktop workflow for row-by-row spreadsheet inference through LM
-            Studio.
+            Local desktop workflow for row-by-row spreadsheet inference through
+            LM Studio.
           </p>
         </div>
         <div className="status-strip">
@@ -958,9 +958,7 @@ export default function App() {
 
           <div className="checkbox-grid compact-columns">
             {selectableColumns.length === 0 ? (
-              <div className="muted">
-                Load a spreadsheet to choose columns.
-              </div>
+              <div className="muted">Load a spreadsheet to choose columns.</div>
             ) : null}
             {selectableColumns.map((column) => (
               <label key={column} className="checkbox-item mono">
@@ -1240,7 +1238,10 @@ export default function App() {
           {selectedSystemPresetColumnHeadingSelectors.length > 0 ? (
             <div className="notice warn">
               This preset includes spreadsheet column heading selectors:{" "}
-              <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
+              <code>
+                {selectedSystemPresetColumnHeadingSelectors.join(", ")}
+              </code>
+              .
             </div>
           ) : null}
           <textarea
@@ -1531,6 +1532,22 @@ export default function App() {
           </table>
         </div>
       </section>
+
+      <footer className="app-footer" aria-label="Application footer">
+        <div className="footer-copy">
+          <strong>csv-llm</strong>
+          <span className="muted">Local spreadsheet inference workspace</span>
+        </div>
+        <a
+          className="footer-link"
+          href={GITHUB_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open the project&spos;s GitHub page"
+        >
+          View on GitHub
+        </a>
+      </footer>
     </div>
   );
 }
