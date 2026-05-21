@@ -448,7 +448,7 @@ export default function App() {
     selectedColumns.length,
   ]);
 
-  const processRows = useCallback(async () => {
+  const processRows = useCallback(async (runRows: CsvRow[] = rows) => {
     const validationError = validateBeforeRun();
     if (validationError) {
       setGlobalError(validationError);
@@ -459,8 +459,8 @@ export default function App() {
     // Snapshot the target row count at run start so edits to the limit control
     // while processing cannot change the active loop unexpectedly.
     const rowsToProcess = config.limitRows
-      ? Math.min(rows.length, Math.max(1, Math.floor(config.rowLimit)))
-      : rows.length;
+      ? Math.min(runRows.length, Math.max(1, Math.floor(config.rowLimit)))
+      : runRows.length;
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
     runningRef.current = true;
@@ -527,7 +527,7 @@ export default function App() {
       runningRef.current = true;
       setProcessingState("running");
 
-      const row = rows[rowIndex];
+      const row = runRows[rowIndex];
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
       setActivity({ rowIndex, prompt, thinking: "", response: "", error: "" });
       setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
@@ -595,7 +595,7 @@ export default function App() {
 
               // Use the last parsed frame/text from the stream as the final result
               const lastParsedResult = lastParsed as RowResult | null;
-              const finalText = lastFull || (rows[rowIndex]?.response ?? "");
+              const finalText = lastFull || (runRows[rowIndex]?.response ?? "");
               result = {
                 responseText: finalText,
                 thinkingText: lastParsedResult?.thinkingText ?? "",
@@ -742,10 +742,10 @@ export default function App() {
     addLog,
     config,
     promptTemplate,
-    rows,
     selectedColumns,
     systemPrompt,
     validateBeforeRun,
+    rows,
   ]);
 
   const handleStart = useCallback(async () => {
@@ -756,6 +756,18 @@ export default function App() {
       addLog("Resumed processing.", "info");
       return;
     }
+    // Starting a fresh run should clear any prior responses so the preview
+    // table reflects only the current inference pass.
+    const clearedRows = rows.map((row) => ({ ...row, response: "" }));
+    setRows(clearedRows);
+    setStats((current) => ({
+      ...current,
+      processed: 0,
+      success: 0,
+      failed: 0,
+      currentRowIndex: null,
+    }));
+    setActivity(createInitialActivity());
     // Clear previous token statistics when starting a new run
     setTokenStats({
       totalPromptTokens: 0,
@@ -768,8 +780,8 @@ export default function App() {
       totalDurationMs: 0,
       perRowDurations: [],
     });
-    await processRows();
-  }, [addLog, processRows, processingState]);
+    await processRows(clearedRows);
+  }, [addLog, processRows, processingState, rows]);
 
   const handlePause = useCallback(() => {
     if (processingState !== "running") return;
@@ -1132,10 +1144,14 @@ export default function App() {
                   }))
                 }
               >
+                <option value="off">off</option>
+                <option value="none">none</option>
+                <option value="minimal">minimal</option>
                 <option value="on">on</option>
                 <option value="low">low</option>
                 <option value="medium">medium</option>
                 <option value="high">high</option>
+                <option value="xhigh">xhigh</option>
               </select>
             </label>
             <label>

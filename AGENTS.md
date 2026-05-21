@@ -6,6 +6,7 @@ After making edits
 
 - run `pnpm lint` to check for linting errors and fix them if necessary.
 - run `pnpm build` to build the project and ensure there are no type errors.
+- if possible, you can run those above as a one liner comaptible with the operating system's terminal to save time.
 
 Write well commented code.
 

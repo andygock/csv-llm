@@ -65,7 +65,15 @@ export type InferenceConfig = {
   timeoutMs: number;
   temperature: number;
   maxOutputTokens: number;
-  reasoningEffort: "on" | "low" | "medium" | "high";
+  reasoningEffort:
+    | "off"
+    | "none"
+    | "minimal"
+    | "on"
+    | "low"
+    | "medium"
+    | "high"
+    | "xhigh";
   maxRetries: number;
   stopOnError: boolean;
   limitRows: boolean;

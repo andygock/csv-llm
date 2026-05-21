@@ -71,35 +71,21 @@ export const FORMATTER_PRESETS: FormatterPreset[] = [
     id: "labelled-lines",
     label: "Field: value lines",
     description: "Each selected column becomes its own line.",
-    template: [
-      "Process the following CSV row.",
-      "",
-      "{{selected_labelled}}",
-      "",
-      "Return only the final answer for the response column.",
-    ].join("\n"),
+    template: ["Process the following data:", "", "{{selected_labelled}}"].join(
+      "\n",
+    ),
   },
   {
     id: "joined-inline",
     label: "Single-line concatenation",
     description: "Selected column values joined on a single line.",
-    template: [
-      "Process this row:",
-      "{{selected_joined}}",
-      "",
-      "Return only the final answer.",
-    ].join("\n"),
+    template: ["Process this data:", "", "{{selected_joined}}"].join("\n"),
   },
   {
     id: "json-object",
     label: "Compact JSON object",
     description: "Selected columns rendered as JSON.",
-    template: [
-      "Process this JSON row object:",
-      "{{selected_json}}",
-      "",
-      "Return only the final answer.",
-    ].join("\n"),
+    template: ["Process this JSON row object:", "{{selected_json}}"].join("\n"),
   },
   {
     id: "instruction-heavy",
@@ -111,8 +97,6 @@ export const FORMATTER_PRESETS: FormatterPreset[] = [
       "Do not invent missing facts.",
       "",
       "{{selected_labelled}}",
-      "",
-      "Return a single response suitable for storage in a CSV column called response.",
     ].join("\n"),
   },
 ];
