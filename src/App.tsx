@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { exportCsv, parseCsvFile } from "./lib/csv";
+import {
+  exportSpreadsheet,
+  parseSpreadsheetFile,
+  spreadsheetFormatOptions,
+  stripSpreadsheetExtension,
+  type SpreadsheetFormat,
+} from "./lib/csv";
 import {
   fetchModels,
   inferSingleRow,
@@ -85,11 +91,13 @@ export default function App() {
   const [modelsError, setModelsError] = useState("");
 
   const [fileName, setFileName] = useState("");
+  const [inputFormat, setInputFormat] = useState<SpreadsheetFormat>("csv");
+  const [exportFormat, setExportFormat] = useState<SpreadsheetFormat>("csv");
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [displaySelectedOnly, setDisplaySelectedOnly] = useState<boolean>(true);
-  const [csvWarnings, setCsvWarnings] = useState<string[]>([]);
+  const [spreadsheetWarnings, setSpreadsheetWarnings] = useState<string[]>([]);
 
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
   const [promptTemplate, setPromptTemplate] = useState(DEFAULT_TEMPLATE);
@@ -184,7 +192,7 @@ export default function App() {
       if (availableColumns.length === 0) {
         setSelectedColumns([]);
         addLog(
-          `Preset "${preset.label}" includes CSV column heading selectors. They will auto-select after a CSV is loaded.`,
+          `Preset "${preset.label}" includes spreadsheet column heading selectors. They will auto-select after a spreadsheet is loaded.`,
           "warn",
         );
         return true;
@@ -201,7 +209,7 @@ export default function App() {
 
       if (selected.length === 0) {
         addLog(
-          `Preset "${preset.label}" includes CSV column heading selectors, but none matched the loaded CSV.`,
+          `Preset "${preset.label}" includes spreadsheet column heading selectors, but none matched the loaded spreadsheet.`,
           "warn",
         );
         return true;
@@ -210,7 +218,7 @@ export default function App() {
       const missingSuffix =
         missing.length > 0 ? ` Missing: ${missing.join(", ")}.` : "";
       addLog(
-        `Preset "${preset.label}" auto-selected ${selected.length} CSV column${selected.length === 1 ? "" : "s"}.${missingSuffix}`,
+        `Preset "${preset.label}" auto-selected ${selected.length} spreadsheet column${selected.length === 1 ? "" : "s"}.${missingSuffix}`,
         missing.length > 0 ? "warn" : "success",
       );
       return true;
@@ -284,14 +292,14 @@ export default function App() {
     }
   }, [theme]);
 
-  const handleParsedCsv = useCallback(
+  const handleParsedSpreadsheet = useCallback(
     async (file: File) => {
       resetProcessingState();
       setGlobalError("");
       setActivity(createInitialActivity());
 
       try {
-        const parsed = await parseCsvFile(file);
+        const parsed = await parseSpreadsheetFile(file);
         const nextRows = parsed.rows.map((row) => ({
           ...row,
           response: row.response ?? "",
@@ -304,6 +312,8 @@ export default function App() {
         );
 
         setFileName(file.name);
+        setInputFormat(parsed.format);
+        setExportFormat(parsed.format);
         setHeaders(nextHeaders);
         setRows(nextRows);
         const currentPreset = SYSTEM_PROMPT_PRESETS.find(
@@ -315,7 +325,7 @@ export default function App() {
         ) {
           setSelectedColumns([]);
         }
-        setCsvWarnings(parsed.warnings);
+        setSpreadsheetWarnings(parsed.warnings);
         setStats({
           processed: 0,
           success: 0,
@@ -336,7 +346,7 @@ export default function App() {
         });
 
         addLog(
-          `Loaded ${file.name} with ${nextRows.length} row${nextRows.length === 1 ? "" : "s"}.`,
+          `Loaded ${file.name} as ${parsed.formatLabel} with ${nextRows.length} row${nextRows.length === 1 ? "" : "s"}.`,
           "success",
         );
         if (parsed.warnings.length > 0) {
@@ -344,13 +354,15 @@ export default function App() {
         }
         if (parsed.headers.includes("response")) {
           addLog(
-            "Input CSV already contains a response column. Existing values will be reused and can be overwritten.",
+            "Input spreadsheet already contains a response column. Existing values will be reused and can be overwritten.",
             "warn",
           );
         }
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Unknown CSV parse error.";
+          error instanceof Error
+            ? error.message
+            : "Unknown spreadsheet parse error.";
         setGlobalError(message);
         addLog(message, "error");
       }
@@ -367,10 +379,10 @@ export default function App() {
     async (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       if (!file) return;
-      await handleParsedCsv(file);
+      await handleParsedSpreadsheet(file);
       event.target.value = "";
     },
-    [handleParsedCsv],
+    [handleParsedSpreadsheet],
   );
 
   const onDrop = useCallback(
@@ -379,9 +391,9 @@ export default function App() {
       setDragActive(false);
       const file = event.dataTransfer.files?.[0];
       if (!file) return;
-      await handleParsedCsv(file);
+      await handleParsedSpreadsheet(file);
     },
-    [handleParsedCsv],
+    [handleParsedSpreadsheet],
   );
 
   const toggleSelectedColumn = useCallback((column: string) => {
@@ -416,7 +428,8 @@ export default function App() {
   }, [resetProcessingState]);
 
   const validateBeforeRun = useCallback(() => {
-    if (rows.length === 0) return "Load a CSV before starting processing.";
+    if (rows.length === 0)
+      return "Load a spreadsheet before starting processing.";
     if (selectedColumns.length === 0)
       return "Select at least one input column.";
     if (!config.baseUrl.trim()) return "Base URL is required.";
@@ -762,19 +775,19 @@ export default function App() {
 
   const downloadOutput = useCallback(() => {
     if (rows.length === 0 || headers.length === 0) return;
-    const csv = exportCsv(headers, rows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const exported = exportSpreadsheet(headers, rows, exportFormat);
+    const blob = new Blob([exported.data], { type: exported.mimeType });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
-    const baseName = fileName.replace(/\.csv$/i, "") || "output";
+    const baseName = stripSpreadsheetExtension(fileName) || "output";
     anchor.href = url;
-    anchor.download = `${baseName}-with-response.csv`;
+    anchor.download = `${baseName}-with-response.${exported.extension}`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    addLog("Downloaded output CSV.", "success");
-  }, [addLog, fileName, headers, rows]);
+    addLog(`Downloaded output as ${exported.formatLabel}.`, "success");
+  }, [addLog, exportFormat, fileName, headers, rows]);
 
   const processedPct =
     stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0;
@@ -819,9 +832,9 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div>
-          <h1>CSV LLM Processor</h1>
+          <h1>Spreadsheet LLM Processor</h1>
           <p>
-            Local desktop workflow for row-by-row CSV inference through LM
+            Local desktop workflow for row-by-row spreadsheet inference through LM
             Studio.
           </p>
         </div>
@@ -851,7 +864,11 @@ export default function App() {
         <section className="panel stack gap-10">
           <div className="panel-header">
             <h2>Input</h2>
-            <span className="muted mono">{fileName || "No file loaded"}</span>
+            <span className="muted mono">
+              {fileName
+                ? `${fileName} -> ${inputFormat.toUpperCase()}`
+                : "No file loaded"}
+            </span>
           </div>
 
           <div
@@ -871,25 +888,25 @@ export default function App() {
             onDrop={onDrop}
           >
             <div className="dropzone-copy">
-              <strong>Drop CSV here</strong>
+              <strong>Drop spreadsheet here</strong>
               <span>or use the file picker</span>
             </div>
             <label className="button secondary">
               <input
                 type="file"
-                accept=".csv,text/csv"
+                accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.html,.htm,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet"
                 onChange={handleFileInput}
                 hidden
               />
-              Select CSV
+              Select spreadsheet
             </label>
           </div>
 
-          {csvWarnings.length > 0 ? (
+          {spreadsheetWarnings.length > 0 ? (
             <div className="notice warn">
-              <strong>CSV warnings</strong>
+              <strong>Spreadsheet warnings</strong>
               <ul>
-                {csvWarnings.map((warning) => (
+                {spreadsheetWarnings.map((warning) => (
                   <li key={warning}>{warning}</li>
                 ))}
               </ul>
@@ -928,7 +945,9 @@ export default function App() {
 
           <div className="checkbox-grid compact-columns">
             {selectableColumns.length === 0 ? (
-              <div className="muted">Load a CSV to choose columns.</div>
+              <div className="muted">
+                Load a spreadsheet to choose columns.
+              </div>
             ) : null}
             {selectableColumns.map((column) => (
               <label key={column} className="checkbox-item mono">
@@ -1171,7 +1190,7 @@ export default function App() {
           </div>
           {selectedSystemPresetColumnHeadingSelectors.length > 0 ? (
             <div className="notice warn">
-              This preset includes CSV column heading selectors:{" "}
+              This preset includes spreadsheet column heading selectors:{" "}
               <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
             </div>
           ) : null}
@@ -1259,13 +1278,29 @@ export default function App() {
               >
                 Clear output
               </button>
+              <label className="inline-select">
+                <span>Export</span>
+                <select
+                  value={exportFormat}
+                  onChange={(event) =>
+                    setExportFormat(event.target.value as SpreadsheetFormat)
+                  }
+                  disabled={rows.length === 0 || processingState === "running"}
+                >
+                  {spreadsheetFormatOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button
                 className="button primary"
                 onClick={downloadOutput}
                 type="button"
                 disabled={rows.length === 0 || processingState === "running"}
               >
-                Download CSV
+                Download output
               </button>
             </div>
           </div>
@@ -1419,7 +1454,7 @@ export default function App() {
                     colSpan={displayedHeaders.length + 1}
                     className="empty-cell"
                   >
-                    Load a CSV to preview data.
+                    Load a spreadsheet to preview data.
                   </td>
                 </tr>
               ) : null}

@@ -101,7 +101,25 @@ pre,
 .inline-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.inline-select {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}
+
+.inline-select span {
+  color: #9b9b9b;
+  font-size: 12px;
+}
+
+.inline-select select {
+  width: auto;
+  min-width: 190px;
 }
 
 .pill {
