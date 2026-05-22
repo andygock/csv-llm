@@ -36,7 +36,7 @@
   --font-md: 14px;
   --radius-sm: 4px;
   --radius-md: 6px;
-  --compact-control-min-height: 28px;
+  /* --compact-control-min-height: 28px;  */
   --compact-number-width: 72px;
   --compact-select-min-width: 190px;
   --compact-row-min-width: 260px;
@@ -118,7 +118,7 @@ pre,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--compact-control-min-height);
+  /* min-height: var(--compact-control-min-height); */
   padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
@@ -416,7 +416,7 @@ pre,
   border: 1px solid var(--border-color);
   background: var(--panel-bg);
   padding: var(--space-2) var(--space-3);
-  min-height: var(--compact-control-min-height);
+  /* min-height: var(--compact-control-min-height); */
   font-size: var(--font-xs);
   line-height: 1.25;
   border-radius: var(--radius-sm);
@@ -737,7 +737,7 @@ th {
 
 .response-cell-content {
   position: relative;
-  min-height: var(--compact-control-min-height);
+  /* min-height: var(--compact-control-min-height); */
   padding-right: 18px;
 }
 
