@@ -1,0 +1,9 @@
+.root {
+  composes: panel from global;
+  composes: stack from global;
+  composes: gap-10 from global;
+}
+
+.muted {
+  composes: muted from global;
+}

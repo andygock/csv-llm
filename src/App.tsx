@@ -24,6 +24,7 @@ import { AppHeader } from "./components/AppHeader";
 import { InferencePanel } from "./components/InferencePanel";
 import { InputPanel } from "./components/InputPanel";
 import { PreviewPanel } from "./components/PreviewPanel";
+import { StatsPanel } from "./components/StatsPanel";
 import { RunPanel } from "./components/RunPanel";
 import type {
   CsvRow,
@@ -942,19 +943,22 @@ export default function App() {
       />
 
       <main className={styles.layoutGrid}>
-        <InputPanel
-          fileName={fileName}
-          inputFormat={inputFormat}
-          selectedColumns={selectedColumns}
-          selectableColumns={selectableColumns}
-          spreadsheetWarnings={spreadsheetWarnings}
-          responseColumnExists={headers.includes("response")}
-          tokenStats={tokenStats}
-          onFileSelected={handleParsedSpreadsheet}
-          onSelectAllColumns={() => setSelectedColumns(selectableColumns)}
-          onClearSelectedColumns={() => setSelectedColumns([])}
-          onToggleColumn={toggleSelectedColumn}
-        />
+        <div className={styles.leftColumn}>
+          <InputPanel
+            fileName={fileName}
+            inputFormat={inputFormat}
+            selectedColumns={selectedColumns}
+            selectableColumns={selectableColumns}
+            spreadsheetWarnings={spreadsheetWarnings}
+            responseColumnExists={headers.includes("response")}
+            onFileSelected={handleParsedSpreadsheet}
+            onSelectAllColumns={() => setSelectedColumns(selectableColumns)}
+            onClearSelectedColumns={() => setSelectedColumns([])}
+            onToggleColumn={toggleSelectedColumn}
+          />
+
+          <StatsPanel tokenStats={tokenStats} />
+        </div>
 
         <InferencePanel
           config={config}
