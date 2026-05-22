@@ -1102,10 +1102,10 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <div>
-          <h1>Spreadsheet LLM Processor</h1>
+          <h1>Spreadsheet and CSV LLM Processor</h1>
           <p>
             Local desktop workflow for row-by-row spreadsheet inference through
-            LM Studio.
+            any LLM API.
           </p>
         </div>
         <div className="status-strip">
@@ -1234,6 +1234,83 @@ export default function App() {
               The output column is fixed as <code>response</code>.
             </div>
           ) : null}
+
+          <div className="notice info stats-panel">
+            <div className="stats-panel-header">
+              <strong>Stats</strong>
+              <HelpDialog
+                title="Stats abbreviations"
+                buttonLabel="Help for stats abbreviations"
+              >
+                <ul>
+                  <li>
+                    <code>tot</code> = total tokens
+                  </li>
+                  <li>
+                    <code>p</code> = prompt tokens
+                  </li>
+                  <li>
+                    <code>c</code> = completion tokens
+                  </li>
+                  <li>
+                    <code>rows</code> = rows with token usage
+                  </li>
+                  <li>
+                    <code>t/row</code> = average tokens per row
+                  </li>
+                  <li>
+                    <code>min/max</code> = smallest and largest per-row token
+                    count
+                  </li>
+                  <li>
+                    <code>in</code> = bytes read
+                  </li>
+                  <li>
+                    <code>out</code> = bytes written
+                  </li>
+                  <li>
+                    <code>ms</code> = total duration in milliseconds
+                  </li>
+                  <li>
+                    <code>ms/row</code> = average milliseconds per row
+                  </li>
+                  <li>
+                    <code>min/max</code> = shortest and longest row times
+                  </li>
+                </ul>
+              </HelpDialog>
+            </div>
+            {tokenStats.perRowTokens.length === 0 &&
+            (tokenStats.perRowDurations ?? []).length === 0 ? (
+              <div className="muted">No stats available.</div>
+            ) : (
+              <>
+                {!tokenStats.tokensAvailable ? (
+                  <div className="muted">
+                    Token usage is not available for this run.
+                  </div>
+                ) : (
+                  <div className="stats-line mono" title="Token usage summary">
+                    <span>tot {tokenStats.totalTokens}</span>
+                    <span>p {tokenStats.totalPromptTokens}</span>
+                    <span>c {tokenStats.totalCompletionTokens}</span>
+                    <span>rows {usedRowsWithUsage}</span>
+                    <span>t/row {avgTokensPerRow}</span>
+                    <span>
+                      min/max {minTokensPerRow}/{maxTokensPerRow}
+                    </span>
+                    <span>in {tokenStats.totalBytesIn}</span>
+                    <span>out {tokenStats.totalBytesOut}</span>
+                    <span>ms {tokenStats.totalDurationMs ?? 0}</span>
+                    <span>ms/row {avgDurationMs}</span>
+                    <span>
+                      min/max {minDurationMs}/{maxDurationMs}
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </section>
 
         <section className="panel stack gap-10">
@@ -1737,41 +1814,6 @@ export default function App() {
               </div>
             ))}
           </div>
-          <div className="notice info stats-panel">
-            <strong>Stats</strong>
-            {tokenStats.perRowTokens.length === 0 &&
-            (tokenStats.perRowDurations ?? []).length === 0 ? (
-              <div className="muted">No stats available.</div>
-            ) : (
-              <>
-                {!tokenStats.tokensAvailable ? (
-                  <div className="muted">
-                    Token usage is not available for this run.
-                  </div>
-                ) : (
-                  <div className="stats-grid">
-                    <div>Tot tok: {tokenStats.totalTokens}</div>
-                    <div>Prompt tok: {tokenStats.totalPromptTokens}</div>
-                    <div>Comp tok: {tokenStats.totalCompletionTokens}</div>
-                    <div>Rows: {usedRowsWithUsage}</div>
-                    <div>Avg tok/row: {avgTokensPerRow}</div>
-                    <div>
-                      Min/Max tok: {minTokensPerRow}/{maxTokensPerRow}
-                    </div>
-                  </div>
-                )}
-                <div className="stats-grid">
-                  <div>In: {tokenStats.totalBytesIn}</div>
-                  <div>Out: {tokenStats.totalBytesOut}</div>
-                  <div>Total ms: {tokenStats.totalDurationMs ?? 0}</div>
-                  <div>Avg ms: {avgDurationMs}</div>
-                  <div>
-                    Min/Max ms: {minDurationMs}/{maxDurationMs}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
         </section>
       </main>
 
@@ -1896,8 +1938,17 @@ export default function App() {
 
       <footer className="app-footer" aria-label="Application footer">
         <div className="footer-copy">
-          <strong>csv-llm</strong>
-          <span className="muted">Local spreadsheet inference workspace</span>
+          <strong>Disclaimer</strong>
+          <p className="disclaimer">
+            Distributed under the MIT License. This application is provided
+            &quot;as is&quot;, without warranty of any kind, express or implied,
+            including but not limited to the warranties of merchantability,
+            fitness for a particular purpose, and non-infringement. In no event
+            shall the authors or copyright holders be liable for any claim,
+            damages, or other liability, whether in an action of contract, tort,
+            or otherwise, arising from, out of, or in connection with the
+            software or the use or other dealings in the software.
+          </p>
         </div>
         <a
           className="footer-link"
