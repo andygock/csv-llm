@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   exportSpreadsheet,
   parseSpreadsheetFile,
@@ -103,7 +97,10 @@ const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
 const inferenceHelp = {
   baseUrl: (
     <>
-      <p>The root URL for the LLM server, for example <code>http://127.0.0.1:1234</code>.</p>
+      <p>
+        The root URL for the LLM server, for example{" "}
+        <code>http://127.0.0.1:1234</code>.
+      </p>
       <p>All requests are sent relative to this address.</p>
     </>
   ),
@@ -111,9 +108,9 @@ const inferenceHelp = {
     <>
       <p>Selects which API shape the app should call.</p>
       <p>
-        <strong>Responses</strong> is the current default for new projects.
-        It is the most capable OpenAI API shape and supports text, images,
-        tools, and structured outputs. See the{" "}
+        <strong>Responses</strong> is the current default for new projects. It
+        is the most capable OpenAI API shape and supports text, images, tools,
+        and structured outputs. See the{" "}
         <a
           href="https://platform.openai.com/docs/api-reference/responses/retrieve"
           rel="noreferrer"
@@ -132,10 +129,10 @@ const inferenceHelp = {
         .
       </p>
       <p>
-        <strong>Chat Completions</strong> is the older message-based API. Use
-        it when your server expects a <code>messages</code> array or when you
-        are maintaining an existing integration. OpenAI recommends Responses
-        for new work. See the{" "}
+        <strong>Chat Completions</strong> is the older message-based API. Use it
+        when your server expects a <code>messages</code> array or when you are
+        maintaining an existing integration. OpenAI recommends Responses for new
+        work. See the{" "}
         <a
           href="https://platform.openai.com/docs/api-reference/chat/create-chat-completion"
           rel="noreferrer"
@@ -146,9 +143,9 @@ const inferenceHelp = {
         .
       </p>
       <p>
-        <strong>Completions</strong> is the legacy prompt-based API. It sends
-        a single freeform <code>prompt</code> string instead of chat messages
-        and is mainly kept for older instruct-style models. See the{" "}
+        <strong>Completions</strong> is the legacy prompt-based API. It sends a
+        single freeform <code>prompt</code> string instead of chat messages and
+        is mainly kept for older instruct-style models. See the{" "}
         <a
           href="https://platform.openai.com/docs/guides/completions"
           rel="noreferrer"
@@ -163,7 +160,10 @@ const inferenceHelp = {
   model: (
     <>
       <p>The exact model identifier exposed by the provider.</p>
-      <p>If the server supports model listing, this field can be filled from the refresh action.</p>
+      <p>
+        If the server supports model listing, this field can be filled from the
+        refresh action.
+      </p>
     </>
   ),
   apiKey: (
@@ -192,7 +192,10 @@ const inferenceHelp = {
   ),
   reasoningEffort: (
     <>
-      <p>Hints how much effort the model should spend when the endpoint supports reasoning controls.</p>
+      <p>
+        Hints how much effort the model should spend when the endpoint supports
+        reasoning controls.
+      </p>
       <p>Some providers ignore this setting entirely.</p>
     </>
   ),
@@ -205,13 +208,18 @@ const inferenceHelp = {
   stopOnError: (
     <>
       <p>Stops the whole run as soon as one row fails.</p>
-      <p>Turn this off if you want later rows to continue even when one row errors.</p>
+      <p>
+        Turn this off if you want later rows to continue even when one row
+        errors.
+      </p>
     </>
   ),
   limitRows: (
     <>
       <p>Runs only the first few rows instead of the whole file.</p>
-      <p>This is useful for testing prompt changes before processing everything.</p>
+      <p>
+        This is useful for testing prompt changes before processing everything.
+      </p>
     </>
   ),
 } as const;
@@ -558,7 +566,9 @@ export default function App() {
   const inferRowResponse = useCallback(
     async (rowIndex: number, row: CsvRow, rowCount?: number) => {
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
-      const rowLabel = rowCount ? `${rowIndex + 1}/${rowCount}` : `${rowIndex + 1}`;
+      const rowLabel = rowCount
+        ? `${rowIndex + 1}/${rowCount}`
+        : `${rowIndex + 1}`;
 
       setGlobalError("");
       setRefreshingRowIndex(rowIndex);
@@ -631,8 +641,7 @@ export default function App() {
                 });
 
                 const lastParsedResult = lastParsed as RowResult | null;
-                const finalText =
-                  lastFull || (row.response ?? "");
+                const finalText = lastFull || (row.response ?? "");
                 result = {
                   responseText: finalText,
                   thinkingText: lastParsedResult?.thinkingText ?? "",
@@ -674,7 +683,9 @@ export default function App() {
             return result;
           } catch (error) {
             lastError =
-              error instanceof Error ? error.message : "Unknown inference error.";
+              error instanceof Error
+                ? error.message
+                : "Unknown inference error.";
             setActivity({
               rowIndex,
               prompt,
@@ -695,16 +706,12 @@ export default function App() {
 
         throw new Error(lastError || "Unknown inference error.");
       } finally {
-        setRefreshingRowIndex((current) => (current === rowIndex ? null : current));
+        setRefreshingRowIndex((current) =>
+          current === rowIndex ? null : current,
+        );
       }
     },
-    [
-      addLog,
-      config,
-      promptTemplate,
-      selectedColumns,
-      systemPrompt,
-    ],
+    [addLog, config, promptTemplate, selectedColumns, systemPrompt],
   );
 
   const clearResponses = useCallback(() => {
@@ -865,8 +872,8 @@ export default function App() {
                 ? [...current.perRowTokens, totalTokens]
                 : current.perRowTokens,
               tokensAvailable: current.tokensAvailable || hasTokenUsage,
-              totalDurationMs: (current.totalDurationMs ?? 0) +
-                (result.durationMs ?? 0),
+              totalDurationMs:
+                (current.totalDurationMs ?? 0) + (result.durationMs ?? 0),
               perRowDurations: [
                 ...(current.perRowDurations ?? []),
                 result.durationMs ?? 0,
@@ -1218,7 +1225,9 @@ export default function App() {
             <label>
               <span className="field-label-row">
                 <span>Base URL</span>
-                <HelpDialog title="Base URL">{inferenceHelp.baseUrl}</HelpDialog>
+                <HelpDialog title="Base URL">
+                  {inferenceHelp.baseUrl}
+                </HelpDialog>
               </span>
               <input
                 value={config.baseUrl}
@@ -1234,7 +1243,9 @@ export default function App() {
             <label>
               <span className="field-label-row">
                 <span>Endpoint</span>
-                <HelpDialog title="Endpoint">{inferenceHelp.endpoint}</HelpDialog>
+                <HelpDialog title="Endpoint">
+                  {inferenceHelp.endpoint}
+                </HelpDialog>
               </span>
               <select
                 value={config.endpoint}
@@ -1294,7 +1305,9 @@ export default function App() {
             <label>
               <span className="field-label-row">
                 <span>Timeout ms</span>
-                <HelpDialog title="Timeout ms">{inferenceHelp.timeoutMs}</HelpDialog>
+                <HelpDialog title="Timeout ms">
+                  {inferenceHelp.timeoutMs}
+                </HelpDialog>
               </span>
               <input
                 type="number"

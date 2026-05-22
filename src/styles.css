@@ -119,13 +119,14 @@ pre,
   align-items: center;
   justify-content: center;
   min-height: var(--compact-control-min-height);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-2);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   text-decoration: none;
   color: inherit;
   background: var(--pill-bg);
   white-space: nowrap;
+  font-size: var(--font-xs);
 }
 
 .footer-link:hover {
@@ -737,7 +738,7 @@ th {
 .response-cell-content {
   position: relative;
   min-height: var(--compact-control-min-height);
-  padding-right: 20px;
+  padding-right: 18px;
 }
 
 .response-text {
@@ -747,10 +748,10 @@ th {
 
 .response-refresh-button {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 16px;
-  height: 16px;
+  top: 0;
+  right: 0;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -773,15 +774,15 @@ th {
 }
 
 .response-refresh-button svg {
-  width: 11px;
-  height: 11px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
 }
 
 .response-progress {
   position: absolute;
   left: 1px;
-  right: 20px;
+  right: 18px;
   bottom: 1px;
   height: 3px;
   overflow: hidden;
