@@ -569,6 +569,7 @@ export default function App() {
       const rowLabel = rowCount
         ? `${rowIndex + 1}/${rowCount}`
         : `${rowIndex + 1}`;
+      const originalResponse = row.response ?? "";
 
       setGlobalError("");
       setRefreshingRowIndex(rowIndex);
@@ -703,6 +704,19 @@ export default function App() {
             }
           }
         }
+
+        // If every attempt fails, restore the previous visible value for
+        // targeted refreshes and preserve the cleared state for fresh runs.
+        setRows((current) =>
+          current.map((currentRow, index) =>
+            index === rowIndex
+              ? {
+                  ...currentRow,
+                  response: originalResponse,
+                }
+              : currentRow,
+          ),
+        );
 
         throw new Error(lastError || "Unknown inference error.");
       } finally {
@@ -1798,8 +1812,18 @@ export default function App() {
                         className={header === "response" ? "response-cell" : ""}
                       >
                         {header === "response" ? (
-                          <div className="response-cell-content">
-                            <div className="response-text">
+                          <div
+                            className={`response-cell-content ${isRowGenerating ? "is-generating" : ""}`}
+                          >
+                            {isRowGenerating && !row[header] ? (
+                              <div
+                                className="response-cell-spacer"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <div
+                              className={`response-text ${isRowGenerating ? "is-hidden" : ""}`}
+                            >
                               {row[header] ?? ""}
                             </div>
                             {isRowGenerating ? (
