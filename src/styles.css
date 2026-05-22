@@ -24,6 +24,12 @@
   --link-hover-color: #083b8a;
   --toggle-bg: rgba(0, 0, 0, 0.6);
   --toggle-color: #ffffff;
+  --button-hover-bg: #e7ebf0;
+  --button-hover-border: #b8c0cc;
+  --button-hover-color: var(--text-color);
+  --danger-color: #b42318;
+  --danger-hover-bg: #fdecec;
+  --danger-hover-border: #f1a2a2;
   --space-1: 4px;
   --space-2: 6px;
   --space-3: 8px;
@@ -425,7 +431,9 @@ pre,
 }
 
 .button:hover:enabled {
-  background: #1f1f1f;
+  background: var(--button-hover-bg);
+  border-color: var(--button-hover-border);
+  color: var(--button-hover-color);
 }
 
 .button:disabled {
@@ -439,6 +447,17 @@ pre,
 
 .button.secondary {
   border-color: #4f4f4f;
+}
+
+.button.danger {
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+.button.danger:hover:enabled {
+  background: var(--danger-hover-bg);
+  border-color: var(--danger-hover-border);
+  color: var(--danger-color);
 }
 
 .checkbox-grid {
@@ -668,10 +687,10 @@ button:focus {
 .log-item {
   display: grid;
   grid-template-columns: 72px 1fr;
-  gap: var(--space-3);
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--cell-border);
-  font-size: var(--font-xs);
+  font-size: var(--font-xxs);
 }
 
 .table-wrap {
@@ -868,6 +887,12 @@ html[data-theme="dark"] {
   --link-hover-color: #b6ccff;
   --toggle-bg: rgba(255, 255, 255, 0.04);
   --toggle-color: #abb2bf;
+  --button-hover-bg: rgba(255, 255, 255, 0.06);
+  --button-hover-border: #5f6773;
+  --button-hover-color: var(--text-color);
+  --danger-color: #e06c75;
+  --danger-hover-bg: rgba(224, 108, 117, 0.12);
+  --danger-hover-border: #e06c75;
   /* One Dark Pro accents */
   --accent-blue: #61afef;
   --accent-green: #98c379;

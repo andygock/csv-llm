@@ -1559,7 +1559,7 @@ export default function App() {
           <textarea
             value={systemPrompt}
             onChange={(event) => setSystemPrompt(event.target.value)}
-            rows={7}
+            rows={5}
           />
 
           <div className="panel-header">
@@ -1584,7 +1584,7 @@ export default function App() {
           <textarea
             value={promptTemplate}
             onChange={(event) => setPromptTemplate(event.target.value)}
-            rows={10}
+            rows={5}
           />
           <div className="hint mono">
             Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"}
@@ -1619,7 +1619,7 @@ export default function App() {
                 Pause
               </button>
               <button
-                className="button secondary"
+                className="button secondary danger"
                 onClick={handleCancel}
                 type="button"
                 disabled={
@@ -1810,7 +1810,7 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-            {previewRows.length === 0 ? (
+              {previewRows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={displayedHeaders.length + 1}
