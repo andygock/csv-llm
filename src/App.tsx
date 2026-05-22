@@ -264,6 +264,7 @@ export default function App() {
     totalPromptTokens: 0,
     totalCompletionTokens: 0,
     totalTokens: 0,
+    totalCachedTokens: 0,
     totalBytesIn: 0,
     totalBytesOut: 0,
     perRowTokens: [],
@@ -518,6 +519,7 @@ export default function App() {
           totalPromptTokens: 0,
           totalCompletionTokens: 0,
           totalTokens: 0,
+          totalCachedTokens: 0,
           totalBytesIn: 0,
           totalBytesOut: 0,
           perRowTokens: [],
@@ -645,7 +647,13 @@ export default function App() {
                     );
                   };
 
-                  const onComplete = (_full: string) => {
+                  const onComplete = (
+                    _full: string,
+                    raw?: Record<string, unknown>,
+                  ) => {
+                    if (raw) {
+                      lastParsed = extractFromResponsesApi(raw);
+                    }
                     resolve();
                   };
 
@@ -669,6 +677,7 @@ export default function App() {
                   responseText: finalText,
                   thinkingText: lastParsedResult?.thinkingText ?? "",
                   raw: lastParsedResult?.raw ?? {},
+                  tokens: lastParsedResult?.tokens,
                 } as RowResult;
               } catch (err) {
                 addLog(
@@ -882,26 +891,38 @@ export default function App() {
             const bOut = (result.bytesOut ?? 0) as number;
 
             const hasTokenUsage =
+              result.tokens?.input_tokens != null ||
+              result.tokens?.output_tokens != null ||
               result.tokens?.prompt_tokens != null ||
               result.tokens?.completion_tokens != null ||
-              result.tokens?.total_tokens != null;
+              result.tokens?.total_tokens != null ||
+              result.tokens?.cached_tokens != null ||
+              result.tokens?.reasoning_tokens != null;
 
-            const promptTokens = result.tokens?.prompt_tokens ?? 0;
-            const completionTokens = result.tokens?.completion_tokens ?? 0;
+            const inputTokens =
+              result.tokens?.input_tokens ?? result.tokens?.prompt_tokens ?? 0;
+            const outputTokens =
+              result.tokens?.output_tokens ??
+              result.tokens?.completion_tokens ??
+              0;
             const totalTokens =
               result.tokens?.total_tokens ??
-              (hasTokenUsage ? promptTokens + completionTokens : 0);
+              (hasTokenUsage ? inputTokens + outputTokens : 0);
+            const cachedTokens = result.tokens?.cached_tokens ?? 0;
 
             setTokenStats((current) => ({
               totalPromptTokens: hasTokenUsage
-                ? current.totalPromptTokens + promptTokens
+                ? current.totalPromptTokens + inputTokens
                 : current.totalPromptTokens,
               totalCompletionTokens: hasTokenUsage
-                ? current.totalCompletionTokens + completionTokens
+                ? current.totalCompletionTokens + outputTokens
                 : current.totalCompletionTokens,
               totalTokens: hasTokenUsage
                 ? current.totalTokens + totalTokens
                 : current.totalTokens,
+              totalCachedTokens: hasTokenUsage
+                ? current.totalCachedTokens + cachedTokens
+                : current.totalCachedTokens,
               totalBytesIn: current.totalBytesIn + bIn,
               totalBytesOut: current.totalBytesOut + bOut,
               perRowTokens: hasTokenUsage
@@ -992,6 +1013,7 @@ export default function App() {
       totalPromptTokens: 0,
       totalCompletionTokens: 0,
       totalTokens: 0,
+      totalCachedTokens: 0,
       totalBytesIn: 0,
       totalBytesOut: 0,
       perRowTokens: [],
@@ -1250,11 +1272,15 @@ export default function App() {
                     tokens
                   </li>
                   <li>
-                    <code>prompt tokens</code> = tokens sent to the model
+                    <code>input tokens</code> = tokens sent to the model
                   </li>
                   <li>
-                    <code>completion tokens</code> = tokens returned by the
+                    <code>output tokens</code> = tokens returned by the
                     model
+                  </li>
+                  <li>
+                    <code>cached tokens</code> = reused input tokens reported
+                    by the Responses API
                   </li>
                   <li>
                     <code>rows with usage</code> = rows that produced token
@@ -1302,12 +1328,16 @@ export default function App() {
                       value={tokenStats.totalTokens}
                     />
                     <StatPill
-                      label="prompt tokens"
+                      label="input tokens"
                       value={tokenStats.totalPromptTokens}
                     />
                     <StatPill
-                      label="completion tokens"
+                      label="output tokens"
                       value={tokenStats.totalCompletionTokens}
+                    />
+                    <StatPill
+                      label="cached tokens"
+                      value={tokenStats.totalCachedTokens}
                     />
                     <StatPill label="rows with usage" value={usedRowsWithUsage} />
                     <StatPill label="tokens/row" value={avgTokensPerRow} />

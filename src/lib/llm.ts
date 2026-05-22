@@ -48,6 +48,11 @@ const readTextSegments = (value: unknown): string[] => {
     output.push(record.text);
   }
 
+  // Responses API streaming events often use `delta` for incremental text.
+  if (typeof record.delta === "string") {
+    output.push(record.delta);
+  }
+
   if (typeof record.content === "string") {
     output.push(record.content);
   }
@@ -68,17 +73,149 @@ const dedupeJoin = (parts: string[]) =>
     "\n\n",
   );
 
+type NormalizedTokenUsage = {
+  input_tokens?: number;
+  output_tokens?: number;
+  total_tokens?: number;
+  cached_tokens?: number;
+  reasoning_tokens?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+};
+
+const getUsageRecord = (payload: Record<string, unknown>) => {
+  if (payload.usage && typeof payload.usage === "object" && payload.usage) {
+    return payload.usage as Record<string, unknown>;
+  }
+
+  if (
+    payload.token_usage &&
+    typeof payload.token_usage === "object" &&
+    payload.token_usage
+  ) {
+    return payload.token_usage as Record<string, unknown>;
+  }
+
+  if (payload.meta && typeof payload.meta === "object" && payload.meta) {
+    const meta = payload.meta as Record<string, unknown>;
+    if (meta.usage && typeof meta.usage === "object" && meta.usage) {
+      return meta.usage as Record<string, unknown>;
+    }
+    if (
+      meta.token_usage &&
+      typeof meta.token_usage === "object" &&
+      meta.token_usage
+    ) {
+      return meta.token_usage as Record<string, unknown>;
+    }
+  }
+
+  return undefined;
+};
+
+const unwrapResponsesPayload = (payload: Record<string, unknown>) => {
+  if (
+    payload.type === "response.completed" &&
+    payload.response &&
+    typeof payload.response === "object"
+  ) {
+    return payload.response as Record<string, unknown>;
+  }
+
+  if (
+    payload.type === "response.done" &&
+    payload.response &&
+    typeof payload.response === "object"
+  ) {
+    return payload.response as Record<string, unknown>;
+  }
+
+  return payload;
+};
+
+const getNestedNumber = (
+  record: Record<string, unknown>,
+  path: string[],
+) => {
+  let current: unknown = record;
+
+  for (const key of path) {
+    if (!current || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+
+  return typeof current === "number" ? current : undefined;
+};
+
+const extractTokenUsage = (
+  payload: Record<string, unknown>,
+): NormalizedTokenUsage | undefined => {
+  const usageCandidate = getUsageRecord(payload);
+  if (!usageCandidate) return undefined;
+
+  const getNum = (keys: string[]) => {
+    for (const key of keys) {
+      const value = usageCandidate[key];
+      if (typeof value === "number") return value;
+    }
+    return undefined;
+  };
+
+  const inputTokens =
+    getNum(["input_tokens", "prompt_tokens", "promptTokens"]) ?? undefined;
+  const outputTokens =
+    getNum(["output_tokens", "completion_tokens", "completionTokens"]) ??
+    undefined;
+  const totalTokens =
+    getNum(["total_tokens", "totalTokens", "total_token_count"]) ?? undefined;
+  const cachedTokens =
+    getNum(["cached_tokens", "cachedTokens"]) ??
+    getNestedNumber(usageCandidate, ["input_tokens_details", "cached_tokens"]) ??
+    getNestedNumber(usageCandidate, ["input_tokens_details", "cachedTokens"]);
+  const reasoningTokens =
+    getNum(["reasoning_tokens", "reasoningTokens"]) ??
+    getNestedNumber(usageCandidate, ["output_tokens_details", "reasoning_tokens"]) ??
+    getNestedNumber(usageCandidate, ["output_tokens_details", "reasoningTokens"]) ??
+    getNestedNumber(usageCandidate, ["completion_tokens_details", "reasoning_tokens"]) ??
+    getNestedNumber(usageCandidate, ["completion_tokens_details", "reasoningTokens"]);
+
+  if (
+    inputTokens == null &&
+    outputTokens == null &&
+    totalTokens == null &&
+    cachedTokens == null &&
+    reasoningTokens == null
+  ) {
+    return undefined;
+  }
+
+  // Preserve both API families: Responses API uses input/output tokens, while
+  // chat-completions-style payloads typically use prompt/completion tokens.
+  return {
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    total_tokens: totalTokens,
+    cached_tokens: cachedTokens,
+    reasoning_tokens: reasoningTokens,
+    prompt_tokens: inputTokens,
+    completion_tokens: outputTokens,
+  };
+};
+
 export const extractFromResponsesApi = (
   payload: Record<string, unknown>,
 ): RowResult => {
+  const responsePayload = unwrapResponsesPayload(payload);
   const responseTextParts: string[] = [];
   const thinkingTextParts: string[] = [];
 
-  if (typeof payload.output_text === "string") {
-    responseTextParts.push(payload.output_text);
+  if (typeof responsePayload.output_text === "string") {
+    responseTextParts.push(responsePayload.output_text);
   }
 
-  const outputItems = Array.isArray(payload.output) ? payload.output : [];
+  const outputItems = Array.isArray(responsePayload.output)
+    ? responsePayload.output
+    : [];
   for (const item of outputItems) {
     if (!item || typeof item !== "object") continue;
     const record = item as Record<string, unknown>;
@@ -111,14 +248,18 @@ export const extractFromResponsesApi = (
     }
   }
 
-  if (payload.reasoning && typeof payload.reasoning === "object") {
-    thinkingTextParts.push(...readTextSegments(payload.reasoning));
+  if (
+    responsePayload.reasoning &&
+    typeof responsePayload.reasoning === "object"
+  ) {
+    thinkingTextParts.push(...readTextSegments(responsePayload.reasoning));
   }
 
   return {
     responseText: dedupeJoin(responseTextParts),
     thinkingText: dedupeJoin(thinkingTextParts),
-    raw: payload,
+    raw: responsePayload,
+    tokens: extractTokenUsage(responsePayload),
   };
 };
 
@@ -149,6 +290,7 @@ const extractFromChatCompletions = (
     responseText: dedupeJoin(responseTextParts),
     thinkingText: dedupeJoin(thinkingTextParts),
     raw: payload,
+    tokens: extractTokenUsage(payload),
   };
 };
 
@@ -164,6 +306,7 @@ const extractFromCompletions = (
     ),
     thinkingText: "",
     raw: payload,
+    tokens: extractTokenUsage(payload),
   };
 };
 
@@ -320,83 +463,7 @@ export const inferSingleRow = async (
       typeof TextEncoder !== "undefined"
         ? new TextEncoder().encode(rawText || "").length
         : (rawText || "").length;
-
-    const extractTokenUsageFromPayload = (p: Record<string, unknown>) => {
-      const usageCandidate = (() => {
-        if (p.usage && typeof p.usage === "object" && p.usage !== null) {
-          return p.usage as Record<string, unknown>;
-        }
-        if (
-          p.token_usage &&
-          typeof p.token_usage === "object" &&
-          p.token_usage !== null
-        ) {
-          return p.token_usage as Record<string, unknown>;
-        }
-        if (
-          p.meta &&
-          typeof p.meta === "object" &&
-          p.meta !== null &&
-          (p.meta as Record<string, unknown>).usage &&
-          typeof (p.meta as Record<string, unknown>).usage === "object"
-        ) {
-          return (p.meta as Record<string, unknown>).usage as Record<
-            string,
-            unknown
-          >;
-        }
-        if (
-          p.meta &&
-          typeof p.meta === "object" &&
-          p.meta !== null &&
-          (p.meta as Record<string, unknown>).token_usage &&
-          typeof (p.meta as Record<string, unknown>).token_usage === "object"
-        ) {
-          return (p.meta as Record<string, unknown>).token_usage as Record<
-            string,
-            unknown
-          >;
-        }
-        return undefined;
-      })();
-
-      if (!usageCandidate) return undefined;
-
-      const getNum = (keys: Array<string>) => {
-        for (const k of keys) {
-          const value = usageCandidate[k];
-          if (typeof value === "number") return value;
-        }
-        return undefined;
-      };
-
-      const prompt_tokens = getNum([
-        "prompt_tokens",
-        "promptTokens",
-        "prompt_token_count",
-        "prompt_token",
-      ]);
-      const completion_tokens = getNum([
-        "completion_tokens",
-        "completionTokens",
-        "completion_token_count",
-        "completion_token",
-      ]);
-      const total_tokens = getNum([
-        "total_tokens",
-        "totalTokens",
-        "total_token_count",
-        "total_token",
-      ]);
-
-      return {
-        prompt_tokens,
-        completion_tokens,
-        total_tokens,
-      };
-    };
-
-    const tokens = extractTokenUsageFromPayload(payload);
+    const tokens = extractTokenUsage(payload);
 
     if (!result.responseText.trim()) {
       throw new Error(
@@ -467,20 +534,32 @@ export const streamInfer = async (
     let buffer = "";
     let lastFull = "";
     let accumulated = "";
+    let lastCompletedPayload: Record<string, unknown> | undefined;
+    let finished = false;
 
     const flushLine = (line: string) => {
       if (!line.startsWith("data:")) return;
       const payload = line.slice(5).trim();
       if (!payload) return;
       if (payload === "[DONE]") {
-        onComplete(accumulated, undefined);
+        if (!finished) {
+          finished = true;
+          onComplete(accumulated, lastCompletedPayload);
+        }
         return;
       }
 
       try {
         const parsed = JSON.parse(payload) as Record<string, unknown>;
+        const responsePayload = unwrapResponsesPayload(parsed);
         const parts = readTextSegments(parsed);
         const full = parts.join("");
+        if (
+          parsed.type === "response.completed" ||
+          parsed.type === "response.done"
+        ) {
+          lastCompletedPayload = responsePayload;
+        }
         if (!full) return;
         let delta = full;
         if (lastFull && full.startsWith(lastFull)) {
@@ -511,7 +590,9 @@ export const streamInfer = async (
       buffer.split(/\r?\n/).forEach((ln) => flushLine(ln.trim()));
     }
 
-    onComplete(accumulated, undefined);
+    if (!finished) {
+      onComplete(accumulated, lastCompletedPayload);
+    }
   } catch (err) {
     if (onError && err instanceof Error) onError(err);
     else if (err instanceof Error) throw err;

@@ -31,6 +31,12 @@ export type RowResult = {
   raw: unknown;
   // Optional token/byte usage extracted from the inference response
   tokens?: {
+    // OpenAI Responses API / LM Studio Responses API terminology
+    input_tokens?: number;
+    output_tokens?: number;
+    cached_tokens?: number;
+    reasoning_tokens?: number;
+    // Legacy chat-completions terminology kept for backwards compatibility
     prompt_tokens?: number;
     completion_tokens?: number;
     total_tokens?: number;
@@ -92,6 +98,7 @@ export type ProcessingTokenStats = {
   totalPromptTokens: number;
   totalCompletionTokens: number;
   totalTokens: number;
+  totalCachedTokens: number;
   totalBytesIn: number;
   totalBytesOut: number;
   perRowTokens: number[];
