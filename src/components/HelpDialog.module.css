@@ -1,0 +1,23 @@
+.trigger {
+  composes: help-trigger from global;
+}
+
+.dialog {
+  composes: help-dialog from global;
+}
+
+.card {
+  composes: help-dialog-card from global;
+}
+
+.header {
+  composes: help-dialog-header from global;
+}
+
+.closeButton {
+  composes: help-dialog-close from global;
+}
+
+.body {
+  composes: help-dialog-body from global;
+}

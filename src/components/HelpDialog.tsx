@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import styles from "./HelpDialog.module.css";
 
 type HelpDialogProps = {
   title: string;
@@ -32,7 +33,7 @@ export function HelpDialog({
     <>
       <button
         aria-label={buttonLabel ?? `Help for ${title}`}
-        className="help-trigger"
+        className={styles.trigger}
         onClick={() => setOpen(true)}
         type="button"
       >
@@ -41,7 +42,6 @@ export function HelpDialog({
       <dialog
         aria-describedby={bodyId}
         aria-labelledby={titleId}
-        className="help-dialog"
         onCancel={(event) => {
           event.preventDefault();
           setOpen(false);
@@ -53,19 +53,20 @@ export function HelpDialog({
         }}
         onClose={() => setOpen(false)}
         ref={dialogRef}
+        className={styles.dialog}
       >
-        <div className="help-dialog-card">
-          <div className="help-dialog-header">
+        <div className={styles.card}>
+          <div className={styles.header}>
             <h3 id={titleId}>{title}</h3>
             <button
-              className="button secondary help-dialog-close"
+              className={`button secondary ${styles.closeButton}`}
               onClick={() => setOpen(false)}
               type="button"
             >
               Close
             </button>
           </div>
-          <div className="help-dialog-body" id={bodyId}>
+          <div className={styles.body} id={bodyId}>
             {children}
           </div>
         </div>

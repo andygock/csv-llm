@@ -1,0 +1,13 @@
+.root {
+  composes: panel from global;
+  composes: stack from global;
+  composes: gap-10 from global;
+}
+
+.noticeWarn {
+  border: 1px solid var(--border-color);
+  padding: var(--space-3);
+  font-size: var(--font-xs);
+  background: var(--notice-bg);
+  border-color: #7f6f46;
+}

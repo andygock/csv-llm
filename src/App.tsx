@@ -2,13 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   exportSpreadsheet,
   parseSpreadsheetFile,
-  spreadsheetFormatOptions,
   stripSpreadsheetExtension,
   type SpreadsheetFormat,
 } from "./lib/csv";
-import { HelpDialog } from "./components/HelpDialog";
-import { StatPill } from "./components/StatPill";
-import { StatPillRow } from "./components/StatPillRow";
 import {
   fetchModels,
   inferSingleRow,
@@ -22,6 +18,13 @@ import {
   FORMATTER_PRESETS,
   SYSTEM_PROMPT_PRESETS,
 } from "./data/presets";
+import styles from "./App.module.css";
+import { AppFooter } from "./components/AppFooter";
+import { AppHeader } from "./components/AppHeader";
+import { InferencePanel } from "./components/InferencePanel";
+import { InputPanel } from "./components/InputPanel";
+import { PreviewPanel } from "./components/PreviewPanel";
+import { RunPanel } from "./components/RunPanel";
 import type {
   CsvRow,
   CurrentActivity,
@@ -49,13 +52,7 @@ const DEFAULT_TEMPLATE =
   FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
 const RECENT_LOG_LIMIT = 300;
 const DEFAULT_RUN_ROW_LIMIT = 10;
-const GITHUB_URL = "https://github.com/andygock/csv-llm";
 const APP_TITLE = "CSV LLM Processor";
-const endpointOptions: EndpointType[] = [
-  "responses",
-  "chat/completions",
-  "completions",
-];
 
 const createInitialConfig = (): InferenceConfig => ({
   baseUrl: ENV_DEFAULTS.baseUrl,
@@ -92,138 +89,6 @@ const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
   preset?.columnHeadingSelectors
     ?.map((selector) => selector.trim())
     .filter(Boolean) ?? [];
-const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
-  getColumnHeadingSelectors(preset).length > 0;
-
-const inferenceHelp = {
-  baseUrl: (
-    <>
-      <p>
-        The root URL for the LLM server, for example{" "}
-        <code>http://127.0.0.1:1234</code>.
-      </p>
-      <p>All requests are sent relative to this address.</p>
-    </>
-  ),
-  endpoint: (
-    <>
-      <p>Selects which API shape the app should call.</p>
-      <p>
-        <strong>Responses</strong> is the current default for new projects. It
-        is the most capable OpenAI API shape and supports text, images, tools,
-        and structured outputs. See the{" "}
-        <a
-          href="https://platform.openai.com/docs/api-reference/responses/retrieve"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Responses API reference
-        </a>{" "}
-        and{" "}
-        <a
-          href="https://platform.openai.com/docs/guides/responses-vs-chat-completions"
-          rel="noreferrer"
-          target="_blank"
-        >
-          migration guide
-        </a>
-        .
-      </p>
-      <p>
-        <strong>Chat Completions</strong> is the older message-based API. Use it
-        when your server expects a <code>messages</code> array or when you are
-        maintaining an existing integration. OpenAI recommends Responses for new
-        work. See the{" "}
-        <a
-          href="https://platform.openai.com/docs/api-reference/chat/create-chat-completion"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Chat Completions reference
-        </a>
-        .
-      </p>
-      <p>
-        <strong>Completions</strong> is the legacy prompt-based API. It sends a
-        single freeform <code>prompt</code> string instead of chat messages and
-        is mainly kept for older instruct-style models. See the{" "}
-        <a
-          href="https://platform.openai.com/docs/guides/completions"
-          rel="noreferrer"
-          target="_blank"
-        >
-          Completions guide
-        </a>
-        .
-      </p>
-    </>
-  ),
-  model: (
-    <>
-      <p>The exact model identifier exposed by the provider.</p>
-      <p>
-        If the server supports model listing, this field can be filled from the
-        refresh action.
-      </p>
-    </>
-  ),
-  apiKey: (
-    <>
-      <p>Optional authentication token used when the server requires one.</p>
-      <p>Leave this blank when your endpoint does not need authorization.</p>
-    </>
-  ),
-  timeoutMs: (
-    <>
-      <p>How long to wait for each request before treating it as failed.</p>
-      <p>Increase this if your model is slow to respond.</p>
-    </>
-  ),
-  temperature: (
-    <>
-      <p>Controls how random the output is.</p>
-      <p>Lower values are more deterministic. Higher values are more varied.</p>
-    </>
-  ),
-  maxOutputTokens: (
-    <>
-      <p>Caps the number of tokens the model can generate in one response.</p>
-      <p>Raise this when your rows need longer answers.</p>
-    </>
-  ),
-  reasoningEffort: (
-    <>
-      <p>
-        Hints how much effort the model should spend when the endpoint supports
-        reasoning controls.
-      </p>
-      <p>Some providers ignore this setting entirely.</p>
-    </>
-  ),
-  maxRetries: (
-    <>
-      <p>How many extra attempts to make when a row fails.</p>
-      <p>Each retry re-runs the row from scratch.</p>
-    </>
-  ),
-  stopOnError: (
-    <>
-      <p>Stops the whole run as soon as one row fails.</p>
-      <p>
-        Turn this off if you want later rows to continue even when one row
-        errors.
-      </p>
-    </>
-  ),
-  limitRows: (
-    <>
-      <p>Runs only the first few rows instead of the whole file.</p>
-      <p>
-        This is useful for testing prompt changes before processing everything.
-      </p>
-    </>
-  ),
-} as const;
 
 export default function App() {
   const [config, setConfig] = useState<InferenceConfig>(createInitialConfig);
@@ -277,7 +142,6 @@ export default function App() {
   );
   const [logs, setLogs] = useState<ProcessLog[]>([]);
   const [globalError, setGlobalError] = useState("");
-  const [dragActive, setDragActive] = useState(false);
   const [refreshingRowIndex, setRefreshingRowIndex] = useState<number | null>(
     null,
   );
@@ -298,11 +162,6 @@ export default function App() {
   const runningRef = useRef(false);
   const shouldScrollPreviewRef = useRef(false);
   const firstPreviewRowRef = useRef<HTMLTableRowElement | null>(null);
-
-  const responseColumnExists = useMemo(
-    () => headers.includes("response"),
-    [headers],
-  );
 
   // Keep the preview aligned with the full loaded sheet so live updates are
   // visible without hiding later rows behind an artificial cap.
@@ -556,27 +415,6 @@ export default function App() {
       resetProcessingState,
       systemPresetId,
     ],
-  );
-
-  const handleFileInput = useCallback(
-    async (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      await handleParsedSpreadsheet(file);
-      event.target.value = "";
-    },
-    [handleParsedSpreadsheet],
-  );
-
-  const onDrop = useCallback(
-    async (event: React.DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      setDragActive(false);
-      const file = event.dataTransfer.files?.[0];
-      if (!file) return;
-      await handleParsedSpreadsheet(file);
-    },
-    [handleParsedSpreadsheet],
   );
 
   const toggleSelectedColumn = useCallback((column: string) => {
@@ -1084,935 +922,92 @@ export default function App() {
     addLog(`Downloaded output as ${exported.formatLabel}.`, "success");
   }, [addLog, exportFormat, fileName, headers, rows]);
 
-  const processedPct =
-    stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0;
-  const remaining = Math.max(stats.total - stats.processed, 0);
   const selectableColumns = useMemo(
     () => headers.filter((header) => header !== "response"),
     [headers],
   );
-  const selectedSystemPreset = useMemo(
-    () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
-    [systemPresetId],
-  );
-  const selectedSystemPresetColumnHeadingSelectors =
-    getColumnHeadingSelectors(selectedSystemPreset);
 
-  const usedRowsWithUsage = tokenStats.perRowTokens.length;
-  const avgTokensPerRow =
-    usedRowsWithUsage > 0
-      ? Math.round(tokenStats.totalTokens / usedRowsWithUsage)
-      : 0;
-  const minTokensPerRow =
-    usedRowsWithUsage > 0 ? Math.min(...tokenStats.perRowTokens) : 0;
-  const maxTokensPerRow =
-    usedRowsWithUsage > 0 ? Math.max(...tokenStats.perRowTokens) : 0;
-
-  const usedRowsWithDurations = tokenStats.perRowDurations?.length ?? 0;
-  const avgDurationMs =
-    usedRowsWithDurations > 0
-      ? Math.round((tokenStats.totalDurationMs ?? 0) / usedRowsWithDurations)
-      : 0;
-  const minDurationMs =
-    usedRowsWithDurations > 0
-      ? Math.min(...(tokenStats.perRowDurations ?? []))
-      : 0;
-  const maxDurationMs =
-    usedRowsWithDurations > 0
-      ? Math.max(...(tokenStats.perRowDurations ?? []))
-      : 0;
+  const remaining = Math.max(stats.total - stats.processed, 0);
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div>
-          <h1>Spreadsheet and CSV LLM Processor</h1>
-          <p>
-            Local desktop workflow for row-by-row spreadsheet inference through
-            any LLM API.
-          </p>
-        </div>
-        <div className="status-strip">
-          <span className={`pill state-${processingState}`}>
-            {processingState}
-          </span>
-          <span className="pill">total rows {stats.total}</span>
-          <span className="pill">processed {stats.processed}</span>
-          <span className="pill">remaining {remaining}</span>
-          <span className="pill">succeeded {stats.success}</span>
-          <span className="pill">failed {stats.failed}</span>
-        </div>
-        <button
-          className="theme-toggle"
-          type="button"
-          aria-label="Toggle theme"
-          title="Toggle theme"
-          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-          aria-pressed={theme === "light"}
-        >
-          {theme === "dark" ? "☀️" : "🌙"}
-        </button>
-      </header>
+    <div className={styles.shell}>
+      <AppHeader
+        processingState={processingState}
+        stats={stats}
+        remaining={remaining}
+        theme={theme}
+        onToggleTheme={() =>
+          setTheme((current) => (current === "dark" ? "light" : "dark"))
+        }
+      />
 
-      <main className="layout-grid">
-        <section className="panel stack gap-10">
-          <div className="panel-header">
-            <h2>Input</h2>
-            <span className="muted mono">
-              {fileName
-                ? `${fileName} -> ${inputFormat.toUpperCase()}`
-                : "No file loaded"}
-            </span>
-          </div>
+      <main className={styles.layoutGrid}>
+        <InputPanel
+          fileName={fileName}
+          inputFormat={inputFormat}
+          selectedColumns={selectedColumns}
+          selectableColumns={selectableColumns}
+          spreadsheetWarnings={spreadsheetWarnings}
+          responseColumnExists={headers.includes("response")}
+          tokenStats={tokenStats}
+          onFileSelected={handleParsedSpreadsheet}
+          onSelectAllColumns={() => setSelectedColumns(selectableColumns)}
+          onClearSelectedColumns={() => setSelectedColumns([])}
+          onToggleColumn={toggleSelectedColumn}
+        />
 
-          <div
-            className={`dropzone ${dragActive ? "active" : ""}`}
-            onDragEnter={(event) => {
-              event.preventDefault();
-              setDragActive(true);
-            }}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragActive(true);
-            }}
-            onDragLeave={(event) => {
-              event.preventDefault();
-              setDragActive(false);
-            }}
-            onDrop={onDrop}
-          >
-            <div className="dropzone-copy">
-              <strong>Drop spreadsheet here</strong>
-              <span>or use the file picker</span>
-            </div>
-            <label className="button secondary">
-              <input
-                type="file"
-                accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.html,.htm,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet"
-                onChange={handleFileInput}
-                hidden
-              />
-              Select spreadsheet
-            </label>
-          </div>
+        <InferencePanel
+          config={config}
+          setConfig={setConfig}
+          models={models}
+          modelsLoading={modelsLoading}
+          modelsError={modelsError}
+          systemPrompt={systemPrompt}
+          setSystemPrompt={setSystemPrompt}
+          promptTemplate={promptTemplate}
+          setPromptTemplate={setPromptTemplate}
+          systemPresetId={systemPresetId}
+          setSystemPresetId={setSystemPresetId}
+          formatterPresetId={formatterPresetId}
+          setFormatterPresetId={setFormatterPresetId}
+          selectableColumns={selectableColumns}
+          onApplyPresetColumnHeadingSelectors={
+            applyPresetColumnHeadingSelectors
+          }
+          onApplyEnvDefaults={applyEnvDefaults}
+          onRefreshModels={() => void refreshModels()}
+        />
 
-          {spreadsheetWarnings.length > 0 ? (
-            <div className="notice warn">
-              <strong>Spreadsheet warnings</strong>
-              <ul>
-                {spreadsheetWarnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          <div className="panel-header">
-            <h2>Columns</h2>
-            <div className="inline-actions">
-              <span className="muted mono">
-                selected {selectedColumns.length}
-              </span>
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => setSelectedColumns(selectableColumns)}
-                disabled={
-                  selectableColumns.length === 0 ||
-                  selectedColumns.length === selectableColumns.length
-                }
-              >
-                Select all
-              </button>
-              <button
-                className="button secondary"
-                type="button"
-                onClick={() => setSelectedColumns([])}
-                disabled={
-                  selectableColumns.length === 0 || selectedColumns.length === 0
-                }
-              >
-                Unselect all
-              </button>
-            </div>
-          </div>
-
-          <div className="checkbox-grid compact-columns">
-            {selectableColumns.length === 0 ? (
-              <div className="muted">Load a spreadsheet to choose columns.</div>
-            ) : null}
-            {selectableColumns.map((column) => (
-              <label key={column} className="checkbox-item mono">
-                <input
-                  type="checkbox"
-                  checked={selectedColumns.includes(column)}
-                  onChange={() => toggleSelectedColumn(column)}
-                />
-                <span>{column}</span>
-              </label>
-            ))}
-          </div>
-
-          {responseColumnExists ? (
-            <div className="notice info">
-              The output column is fixed as <code>response</code>.
-            </div>
-          ) : null}
-
-          <div className="notice info stats-panel">
-            <div className="stats-panel-header">
-              <strong>Stats</strong>
-              <HelpDialog
-                title="Stats labels"
-                buttonLabel="Help for stats labels"
-              >
-                <ul>
-                  <li>
-                    <code>total tokens</code> = all prompt plus completion
-                    tokens
-                  </li>
-                  <li>
-                    <code>input tokens</code> = tokens sent to the model
-                  </li>
-                  <li>
-                    <code>output tokens</code> = tokens returned by the
-                    model
-                  </li>
-                  <li>
-                    <code>cached tokens</code> = reused input tokens reported
-                    by the Responses API
-                  </li>
-                  <li>
-                    <code>rows with usage</code> = rows that produced token
-                    or byte stats
-                  </li>
-                  <li>
-                    <code>tokens/row</code> = average tokens per processed row
-                  </li>
-                  <li>
-                    <code>token min/max</code> = smallest and largest
-                    per-row token count
-                  </li>
-                  <li>
-                    <code>input bytes</code> = bytes read by the app
-                  </li>
-                  <li>
-                    <code>output bytes</code> = bytes written by the app
-                  </li>
-                  <li>
-                    <code>total ms</code> = total run duration in milliseconds
-                  </li>
-                  <li>
-                    <code>ms/row</code> = average milliseconds per row
-                  </li>
-                  <li>
-                    <code>duration min/max</code> = shortest and longest row
-                    times
-                  </li>
-                </ul>
-              </HelpDialog>
-            </div>
-            {tokenStats.perRowTokens.length === 0 &&
-            (tokenStats.perRowDurations ?? []).length === 0 ? (
-              <div className="muted">No stats available.</div>
-            ) : (
-              <>
-                {!tokenStats.tokensAvailable ? (
-                  <div className="muted">
-                    Token usage is not available for this run.
-                  </div>
-                ) : (
-                  <StatPillRow title="Token usage summary">
-                    <StatPill
-                      label="total tokens"
-                      value={tokenStats.totalTokens}
-                    />
-                    <StatPill
-                      label="input tokens"
-                      value={tokenStats.totalPromptTokens}
-                    />
-                    <StatPill
-                      label="output tokens"
-                      value={tokenStats.totalCompletionTokens}
-                    />
-                    <StatPill
-                      label="cached tokens"
-                      value={tokenStats.totalCachedTokens}
-                    />
-                    <StatPill label="rows with usage" value={usedRowsWithUsage} />
-                    <StatPill label="tokens/row" value={avgTokensPerRow} />
-                    <StatPill
-                      label="token min/max"
-                      value={`${minTokensPerRow}/${maxTokensPerRow}`}
-                    />
-                    <StatPill label="input bytes" value={tokenStats.totalBytesIn} />
-                    <StatPill
-                      label="output bytes"
-                      value={tokenStats.totalBytesOut}
-                    />
-                    <StatPill
-                      label="total ms"
-                      value={tokenStats.totalDurationMs ?? 0}
-                    />
-                    <StatPill label="ms/row" value={avgDurationMs} />
-                    <StatPill
-                      label="duration min/max"
-                      value={`${minDurationMs}/${maxDurationMs}`}
-                    />
-                  </StatPillRow>
-                )}
-              </>
-            )}
-          </div>
-        </section>
-
-        <section className="panel stack gap-10">
-          <div className="panel-header">
-            <h2>Inference</h2>
-            <div className="inline-actions">
-              <button
-                className="button secondary"
-                onClick={applyEnvDefaults}
-                type="button"
-              >
-                Use env
-              </button>
-              <button
-                className="button secondary"
-                onClick={() => void refreshModels()}
-                type="button"
-                disabled={modelsLoading}
-              >
-                {modelsLoading ? "Refreshing…" : "Refresh models"}
-              </button>
-            </div>
-          </div>
-
-          <div className="form-grid compact">
-            <label>
-              <span className="field-label-row">
-                <span>Base URL</span>
-                <HelpDialog title="Base URL">
-                  {inferenceHelp.baseUrl}
-                </HelpDialog>
-              </span>
-              <input
-                value={config.baseUrl}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    baseUrl: event.target.value,
-                  }))
-                }
-                placeholder="http://127.0.0.1:1234"
-              />
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Endpoint</span>
-                <HelpDialog title="Endpoint">
-                  {inferenceHelp.endpoint}
-                </HelpDialog>
-              </span>
-              <select
-                value={config.endpoint}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    endpoint: event.target.value as EndpointType,
-                  }))
-                }
-              >
-                {endpointOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Model</span>
-                <HelpDialog title="Model">{inferenceHelp.model}</HelpDialog>
-              </span>
-              <input
-                list="model-list"
-                value={config.model}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    model: event.target.value,
-                  }))
-                }
-                placeholder="Choose or type model id"
-              />
-              <datalist id="model-list">
-                {models.map((model) => (
-                  <option key={model.id} value={model.id} />
-                ))}
-              </datalist>
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>API key</span>
-                <HelpDialog title="API key">{inferenceHelp.apiKey}</HelpDialog>
-              </span>
-              <input
-                type="password"
-                value={config.apiKey}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    apiKey: event.target.value,
-                  }))
-                }
-                placeholder="Optional"
-              />
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Timeout ms</span>
-                <HelpDialog title="Timeout ms">
-                  {inferenceHelp.timeoutMs}
-                </HelpDialog>
-              </span>
-              <input
-                type="number"
-                value={config.timeoutMs}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    timeoutMs: clampNumber(
-                      Number(event.target.value),
-                      current.timeoutMs,
-                      1000,
-                    ),
-                  }))
-                }
-              />
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Temperature</span>
-                <HelpDialog title="Temperature">
-                  {inferenceHelp.temperature}
-                </HelpDialog>
-              </span>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                max="2"
-                value={config.temperature}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    temperature: clampNumber(
-                      Number(event.target.value),
-                      current.temperature,
-                    ),
-                  }))
-                }
-              />
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Max output tokens</span>
-                <HelpDialog title="Max output tokens">
-                  {inferenceHelp.maxOutputTokens}
-                </HelpDialog>
-              </span>
-              <input
-                type="number"
-                min="1"
-                value={config.maxOutputTokens}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    maxOutputTokens: clampNumber(
-                      Number(event.target.value),
-                      current.maxOutputTokens,
-                      1,
-                    ),
-                  }))
-                }
-              />
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Reasoning effort</span>
-                <HelpDialog title="Reasoning effort">
-                  {inferenceHelp.reasoningEffort}
-                </HelpDialog>
-              </span>
-              <select
-                value={config.reasoningEffort}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    reasoningEffort: event.target
-                      .value as InferenceConfig["reasoningEffort"],
-                  }))
-                }
-              >
-                <option value="off">off</option>
-                <option value="none">none</option>
-                <option value="minimal">minimal</option>
-                <option value="on">on</option>
-                <option value="low">low</option>
-                <option value="medium">medium</option>
-                <option value="high">high</option>
-                <option value="xhigh">xhigh</option>
-              </select>
-            </label>
-            <label>
-              <span className="field-label-row">
-                <span>Retries per row</span>
-                <HelpDialog title="Retries per row">
-                  {inferenceHelp.maxRetries}
-                </HelpDialog>
-              </span>
-              <input
-                type="number"
-                min="0"
-                max="10"
-                value={config.maxRetries}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    maxRetries: clampNumber(
-                      Number(event.target.value),
-                      current.maxRetries,
-                    ),
-                  }))
-                }
-              />
-            </label>
-          </div>
-
-          <div className="run-control-row">
-            <label className="checkbox-item compact-row">
-              <input
-                type="checkbox"
-                checked={config.stopOnError}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    stopOnError: event.target.checked,
-                  }))
-                }
-              />
-              <span className="field-label-row">
-                <span>Stop entire run on first row error</span>
-                <HelpDialog title="Stop on first error">
-                  {inferenceHelp.stopOnError}
-                </HelpDialog>
-              </span>
-            </label>
-
-            <div className="checkbox-item compact-row row-limit-control">
-              <label className="compact-row">
-                <input
-                  type="checkbox"
-                  checked={config.limitRows}
-                  onChange={(event) =>
-                    setConfig((current) => ({
-                      ...current,
-                      limitRows: event.target.checked,
-                    }))
-                  }
-                />
-                <span className="field-label-row">
-                  <span>Run first</span>
-                  <HelpDialog title="Limit rows">
-                    {inferenceHelp.limitRows}
-                  </HelpDialog>
-                </span>
-              </label>
-              <input
-                aria-label="Maximum rows to run"
-                className="compact-number"
-                type="number"
-                min="1"
-                value={config.rowLimit}
-                onChange={(event) =>
-                  setConfig((current) => ({
-                    ...current,
-                    rowLimit: clampNumber(
-                      Number(event.target.value),
-                      current.rowLimit,
-                      1,
-                    ),
-                  }))
-                }
-              />
-              <span>rows only</span>
-            </div>
-          </div>
-
-          {modelsError ? (
-            <div className="notice error">{modelsError}</div>
-          ) : null}
-
-          <div className="panel-header">
-            <h2>System prompt</h2>
-            <select
-              value={systemPresetId}
-              onChange={(event) => {
-                const preset = SYSTEM_PROMPT_PRESETS.find(
-                  (item) => item.id === event.target.value,
-                );
-                setSystemPresetId(event.target.value);
-                if (preset) {
-                  setSystemPrompt(preset.value);
-                  applyPresetColumnHeadingSelectors(preset, selectableColumns);
-                }
-              }}
-            >
-              {SYSTEM_PROMPT_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                  {presetHasColumnHeadingSelectors(preset) ? " [columns]" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-          {selectedSystemPresetColumnHeadingSelectors.length > 0 ? (
-            <div className="notice warn">
-              This preset includes spreadsheet column heading selectors:{" "}
-              <code>
-                {selectedSystemPresetColumnHeadingSelectors.join(", ")}
-              </code>
-              .
-            </div>
-          ) : null}
-          <textarea
-            value={systemPrompt}
-            onChange={(event) => setSystemPrompt(event.target.value)}
-            rows={5}
-          />
-
-          <div className="panel-header">
-            <h2>Prompt template</h2>
-            <select
-              value={formatterPresetId}
-              onChange={(event) => {
-                const preset = FORMATTER_PRESETS.find(
-                  (item) => item.id === event.target.value,
-                );
-                setFormatterPresetId(event.target.value);
-                if (preset) setPromptTemplate(preset.template);
-              }}
-            >
-              {FORMATTER_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <textarea
-            value={promptTemplate}
-            onChange={(event) => setPromptTemplate(event.target.value)}
-            rows={5}
-          />
-          <div className="hint mono">
-            Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"}
-            , {"{{selected_json}}"}, {"{{all_labelled}}"}, {"{{all_json}}"},{" "}
-            {"{{selected_columns}}"}, {"{{all_columns}}"},{" "}
-            {"{{row.ColumnName}}"}.
-          </div>
-        </section>
-
-        <section className="panel stack gap-10">
-          <div className="panel-header">
-            <h2>Run</h2>
-            <div className="inline-actions">
-              <button
-                className="button primary"
-                onClick={() => void handleStart()}
-                type="button"
-                disabled={processingState === "running"}
-              >
-                {processingState === "paused"
-                  ? "Resume"
-                  : processingState === "running"
-                    ? "Running…"
-                    : "Start"}
-              </button>
-              <button
-                className="button secondary"
-                onClick={handlePause}
-                type="button"
-                disabled={processingState !== "running"}
-              >
-                Pause
-              </button>
-              <button
-                className="button secondary danger"
-                onClick={handleCancel}
-                type="button"
-                disabled={
-                  processingState !== "running" && processingState !== "paused"
-                }
-              >
-                Cancel
-              </button>
-              <button
-                className="button secondary"
-                onClick={clearResponses}
-                type="button"
-                disabled={
-                  rows.length === 0 ||
-                  processingState === "running" ||
-                  processingState === "paused"
-                }
-              >
-                Clear output
-              </button>
-              <label className="inline-select">
-                <span>Export</span>
-                <select
-                  value={exportFormat}
-                  onChange={(event) =>
-                    setExportFormat(event.target.value as SpreadsheetFormat)
-                  }
-                  disabled={rows.length === 0 || processingState === "running"}
-                >
-                  {spreadsheetFormatOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                className="button primary"
-                onClick={downloadOutput}
-                type="button"
-                disabled={rows.length === 0 || processingState === "running"}
-              >
-                Download output
-              </button>
-            </div>
-          </div>
-
-          <div className="progress-block">
-            <div className="progress-meta mono">
-              <span>{processedPct}%</span>
-              <span>
-                {stats.processed} / {stats.total}
-              </span>
-              <span>remaining {remaining}</span>
-              <span>
-                current{" "}
-                {stats.currentRowIndex != null
-                  ? stats.currentRowIndex + 1
-                  : "-"}
-              </span>
-            </div>
-            <div className="progress-track">
-              <div
-                className="progress-fill"
-                style={{ width: `${processedPct}%` }}
-              />
-            </div>
-          </div>
-
-          {globalError ? (
-            <div className="notice error">{globalError}</div>
-          ) : null}
-
-          <div className="stack gap-8">
-            <div className="panel-header">
-              <h2>Live row activity</h2>
-              <span className="muted mono">
-                row {activity.rowIndex != null ? activity.rowIndex + 1 : "-"}
-              </span>
-            </div>
-            <div className="live-grid">
-              <div>
-                <div className="section-label">Prompt</div>
-                <pre>{activity.prompt || "No active row."}</pre>
-              </div>
-              <div>
-                <div className="section-label">Thinking</div>
-                <pre>
-                  {activity.thinking || "No reasoning output captured."}
-                </pre>
-              </div>
-              <div>
-                <div className="section-label">Response</div>
-                <pre>{activity.response || "No response yet."}</pre>
-              </div>
-              <div>
-                <div className="section-label">Error</div>
-                <pre>{activity.error || "No current error."}</pre>
-              </div>
-            </div>
-          </div>
-
-          <div className="panel-header">
-            <h2>Log</h2>
-            <span className="muted mono">recent {logs.length}</span>
-          </div>
-          <div className="log-list">
-            {logs.length === 0 ? (
-              <div className="muted">No log entries yet.</div>
-            ) : null}
-            {logs.map((entry) => (
-              <div key={entry.id} className={`log-item log-${entry.level}`}>
-                <span className="mono">{entry.at}</span>
-                <span>{entry.message}</span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <RunPanel
+          processingState={processingState}
+          stats={stats}
+          activity={activity}
+          logs={logs}
+          globalError={globalError}
+          rowsLength={rows.length}
+          exportFormat={exportFormat}
+          setExportFormat={setExportFormat}
+          onStart={() => void handleStart()}
+          onPause={handlePause}
+          onCancel={handleCancel}
+          onClearResponses={clearResponses}
+          onDownloadOutput={downloadOutput}
+        />
       </main>
 
-      <section className="panel preview-panel stack gap-10">
-        <div className="panel-header">
-          <h2>Preview</h2>
-          <div className="inline-actions">
-            <span className="muted mono">
-              showing all {previewRows.length} row
-              {previewRows.length === 1 ? "" : "s"}
-            </span>
-            <label className="checkbox-item">
-              <input
-                type="checkbox"
-                checked={displaySelectedOnly}
-                onChange={() => setDisplaySelectedOnly((v) => !v)}
-              />
-              <span>Display selected columns only</span>
-            </label>
-          </div>
-        </div>
+      <PreviewPanel
+        previewRows={previewRows}
+        displayedHeaders={displayedHeaders}
+        displaySelectedOnly={displaySelectedOnly}
+        setDisplaySelectedOnly={setDisplaySelectedOnly}
+        processingState={processingState}
+        currentRowIndex={stats.currentRowIndex}
+        refreshingRowIndex={refreshingRowIndex}
+        onRegenerateRow={handleRegenerateRow}
+        firstPreviewRowRef={firstPreviewRowRef}
+      />
 
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                {displayedHeaders.map((header) => (
-                  <th
-                    key={header}
-                    className={header === "response" ? "response-header" : ""}
-                  >
-                    {header}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {previewRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={displayedHeaders.length + 1}
-                    className="empty-cell"
-                  >
-                    Load a spreadsheet to preview data.
-                  </td>
-                </tr>
-              ) : null}
-              {previewRows.map((row, rowIndex) => (
-                <tr
-                  key={`row-${rowIndex}`}
-                  ref={rowIndex === 0 ? firstPreviewRowRef : undefined}
-                >
-                  <td className="mono">{rowIndex + 1}</td>
-                  {(() => {
-                    const isRowGenerating =
-                      (processingState === "running" &&
-                        stats.currentRowIndex === rowIndex) ||
-                      refreshingRowIndex === rowIndex;
-
-                    return displayedHeaders.map((header) => (
-                      <td
-                        key={`${rowIndex}-${header}`}
-                        className={header === "response" ? "response-cell" : ""}
-                      >
-                        {header === "response" ? (
-                          <div
-                            className={`response-cell-content ${isRowGenerating ? "is-generating" : ""}`}
-                          >
-                            {isRowGenerating && !row[header] ? (
-                              <div
-                                className="response-cell-spacer"
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                            <div
-                              className={`response-text ${isRowGenerating ? "is-hidden" : ""}`}
-                            >
-                              {row[header] ?? ""}
-                            </div>
-                            {isRowGenerating ? (
-                              <div
-                                className="response-progress"
-                                aria-hidden="true"
-                              >
-                                <span />
-                              </div>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="response-refresh-button"
-                              title={`Regenerate response for row ${rowIndex + 1}`}
-                              aria-label={`Regenerate response for row ${rowIndex + 1}`}
-                              onClick={() => void handleRegenerateRow(rowIndex)}
-                              disabled={
-                                refreshingRowIndex === rowIndex ||
-                                processingState === "running" ||
-                                processingState === "paused"
-                              }
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                                focusable="false"
-                              >
-                                <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4V1L7 6l5 5V7a5 5 0 1 1-4.9 6h-2.02A7 7 0 1 0 17.65 6.35Z" />
-                              </svg>
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="cell-value">{row[header] ?? ""}</div>
-                        )}
-                      </td>
-                    ));
-                  })()}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <footer className="app-footer" aria-label="Application footer">
-        <div className="footer-copy">
-          <strong>Disclaimer</strong>
-          <p className="disclaimer">
-            Distributed under the MIT License. This application is provided
-            &quot;as is&quot;, without warranty of any kind, express or implied,
-            including but not limited to the warranties of merchantability,
-            fitness for a particular purpose, and non-infringement. In no event
-            shall the authors or copyright holders be liable for any claim,
-            damages, or other liability, whether in an action of contract, tort,
-            or otherwise, arising from, out of, or in connection with the
-            software or the use or other dealings in the software.
-          </p>
-        </div>
-        <a
-          className="footer-link"
-          href={GITHUB_URL}
-          target="_blank"
-          rel="noreferrer"
-          aria-label="Open the project&spos;s GitHub page"
-        >
-          View on GitHub
-        </a>
-      </footer>
+      <AppFooter />
     </div>
   );
 }

@@ -1,0 +1,17 @@
+.root {
+  composes: panel from global;
+  composes: stack from global;
+  composes: gap-10 from global;
+}
+
+.progressBlock {
+  composes: progress-block from global;
+}
+
+.liveGrid {
+  composes: live-grid from global;
+}
+
+.logList {
+  composes: log-list from global;
+}

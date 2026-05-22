@@ -1,0 +1,42 @@
+.root {
+  composes: topbar from global;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+}
+
+.description {
+  margin: 0;
+}
+
+.statusStrip {
+  composes: status-strip from global;
+}
+
+.themeToggle {
+  composes: theme-toggle from global;
+}
+
+.stateRunning {
+  composes: state-running from global;
+}
+
+.stateError {
+  composes: state-error from global;
+}
+
+.statePaused {
+  composes: state-paused from global;
+}
+
+.stateCancelled {
+  composes: state-cancelled from global;
+}

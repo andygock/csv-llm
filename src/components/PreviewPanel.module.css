@@ -1,0 +1,46 @@
+.root {
+  composes: panel from global;
+  composes: preview-panel from global;
+  composes: stack from global;
+  composes: gap-10 from global;
+}
+
+.tableWrap {
+  composes: table-wrap from global;
+}
+
+.responseCell {
+  composes: response-cell from global;
+}
+
+.responseCellContent {
+  composes: response-cell-content from global;
+}
+
+.responseText {
+  composes: response-text from global;
+}
+
+.responseCellSpacer {
+  composes: response-cell-spacer from global;
+}
+
+.responseProgress {
+  composes: response-progress from global;
+}
+
+.responseRefreshButton {
+  composes: response-refresh-button from global;
+}
+
+.cellValue {
+  composes: cell-value from global;
+}
+
+.emptyCell {
+  composes: empty-cell from global;
+}
+
+.responseHeader {
+  composes: response-header from global;
+}

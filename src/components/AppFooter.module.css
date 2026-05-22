@@ -1,0 +1,15 @@
+.root {
+  composes: app-footer from global;
+}
+
+.footerCopy {
+  composes: footer-copy from global;
+}
+
+.disclaimer {
+  composes: disclaimer from global;
+}
+
+.footerLink {
+  composes: footer-link from global;
+}

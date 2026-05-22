@@ -1,0 +1,7 @@
+.shell {
+  composes: app-shell from global;
+}
+
+.layoutGrid {
+  composes: layout-grid from global;
+}

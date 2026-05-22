@@ -1,0 +1,511 @@
+import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { HelpDialog } from "./HelpDialog";
+import type { EndpointType, InferenceConfig, ModelInfo, PromptPreset } from "../types";
+import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "../data/presets";
+import styles from "./InferencePanel.module.css";
+
+const endpointOptions: EndpointType[] = [
+  "responses",
+  "chat/completions",
+  "completions",
+];
+
+const inferenceHelp = {
+  baseUrl: (
+    <>
+      <p>
+        The root URL for the LLM server, for example{" "}
+        <code>http://127.0.0.1:1234</code>.
+      </p>
+      <p>All requests are sent relative to this address.</p>
+    </>
+  ),
+  endpoint: (
+    <>
+      <p>Selects which API shape the app should call.</p>
+      <p>
+        <strong>Responses</strong> is the current default for new projects. It
+        is the most capable OpenAI API shape and supports text, images, tools,
+        and structured outputs.
+      </p>
+      <p>
+        <strong>Chat Completions</strong> is the older message-based API. Use it
+        when your server expects a <code>messages</code> array or when you are
+        maintaining an existing integration.
+      </p>
+      <p>
+        <strong>Completions</strong> is the legacy prompt-based API. It sends a
+        single freeform <code>prompt</code> string instead of chat messages and
+        is mainly kept for older instruct-style models.
+      </p>
+    </>
+  ),
+  model: (
+    <>
+      <p>The exact model identifier exposed by the provider.</p>
+      <p>
+        If the server supports model listing, this field can be filled from the
+        refresh action.
+      </p>
+    </>
+  ),
+  apiKey: (
+    <>
+      <p>Optional authentication token used when the server requires one.</p>
+      <p>Leave this blank when your endpoint does not need authorization.</p>
+    </>
+  ),
+  timeoutMs: (
+    <>
+      <p>How long to wait for each request before treating it as failed.</p>
+      <p>Increase this if your model is slow to respond.</p>
+    </>
+  ),
+  temperature: (
+    <>
+      <p>Controls how random the output is.</p>
+      <p>Lower values are more deterministic. Higher values are more varied.</p>
+    </>
+  ),
+  maxOutputTokens: (
+    <>
+      <p>Caps the number of tokens the model can generate in one response.</p>
+      <p>Raise this when your rows need longer answers.</p>
+    </>
+  ),
+  reasoningEffort: (
+    <>
+      <p>
+        Hints how much effort the model should spend when the endpoint supports
+        reasoning controls.
+      </p>
+      <p>Some providers ignore this setting entirely.</p>
+    </>
+  ),
+  maxRetries: (
+    <>
+      <p>How many extra attempts to make when a row fails.</p>
+      <p>Each retry re-runs the row from scratch.</p>
+    </>
+  ),
+  stopOnError: (
+    <>
+      <p>Stops the whole run as soon as one row fails.</p>
+      <p>
+        Turn this off if you want later rows to continue even when one row
+        errors.
+      </p>
+    </>
+  ),
+  limitRows: (
+    <>
+      <p>Runs only the first few rows instead of the whole file.</p>
+      <p>
+        This is useful for testing prompt changes before processing everything.
+      </p>
+    </>
+  ),
+} as const;
+
+const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
+  preset?.columnHeadingSelectors
+    ?.map((selector) => selector.trim())
+    .filter(Boolean) ?? [];
+
+const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
+  getColumnHeadingSelectors(preset).length > 0;
+
+type InferencePanelProps = {
+  config: InferenceConfig;
+  setConfig: Dispatch<SetStateAction<InferenceConfig>>;
+  models: ModelInfo[];
+  modelsLoading: boolean;
+  modelsError: string;
+  systemPrompt: string;
+  setSystemPrompt: Dispatch<SetStateAction<string>>;
+  promptTemplate: string;
+  setPromptTemplate: Dispatch<SetStateAction<string>>;
+  systemPresetId: string;
+  setSystemPresetId: Dispatch<SetStateAction<string>>;
+  formatterPresetId: string;
+  setFormatterPresetId: Dispatch<SetStateAction<string>>;
+  selectableColumns: string[];
+  onApplyPresetColumnHeadingSelectors: (
+    preset: PromptPreset,
+    availableColumns: string[],
+  ) => boolean;
+  onApplyEnvDefaults: () => void;
+  onRefreshModels: () => void;
+};
+
+const clampNumber = (value: number, fallback: number, min = 0) =>
+  Number.isFinite(value) && value >= min ? value : fallback;
+
+export function InferencePanel({
+  config,
+  setConfig,
+  models,
+  modelsLoading,
+  modelsError,
+  systemPrompt,
+  setSystemPrompt,
+  promptTemplate,
+  setPromptTemplate,
+  systemPresetId,
+  setSystemPresetId,
+  formatterPresetId,
+  setFormatterPresetId,
+  selectableColumns,
+  onApplyPresetColumnHeadingSelectors,
+  onApplyEnvDefaults,
+  onRefreshModels,
+}: InferencePanelProps) {
+  const selectedSystemPreset = useMemo(
+    () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
+    [systemPresetId],
+  );
+  const selectedSystemPresetColumnHeadingSelectors = useMemo(
+    () => getColumnHeadingSelectors(selectedSystemPreset),
+    [selectedSystemPreset],
+  );
+
+  return (
+    <section className={styles.root}>
+      <div className="panel-header">
+        <h2>Inference</h2>
+        <div className="inline-actions">
+          <button className="button secondary" onClick={onApplyEnvDefaults} type="button">
+            Use env
+          </button>
+          <button
+            className="button secondary"
+            onClick={onRefreshModels}
+            type="button"
+            disabled={modelsLoading}
+          >
+            {modelsLoading ? "Refreshing…" : "Refresh models"}
+          </button>
+        </div>
+      </div>
+
+      <div className="form-grid compact">
+        <label>
+          <span className="field-label-row">
+            <span>Base URL</span>
+            <HelpDialog title="Base URL">{inferenceHelp.baseUrl}</HelpDialog>
+          </span>
+          <input
+            value={config.baseUrl}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                baseUrl: event.target.value,
+              }))
+            }
+            placeholder="http://127.0.0.1:1234"
+          />
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Endpoint</span>
+            <HelpDialog title="Endpoint">{inferenceHelp.endpoint}</HelpDialog>
+          </span>
+          <select
+            value={config.endpoint}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                endpoint: event.target.value as EndpointType,
+              }))
+            }
+          >
+            {endpointOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Model</span>
+            <HelpDialog title="Model">{inferenceHelp.model}</HelpDialog>
+          </span>
+          <input
+            list="model-list"
+            value={config.model}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                model: event.target.value,
+              }))
+            }
+            placeholder="Choose or type model id"
+          />
+          <datalist id="model-list">
+            {models.map((model) => (
+              <option key={model.id} value={model.id} />
+            ))}
+          </datalist>
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>API key</span>
+            <HelpDialog title="API key">{inferenceHelp.apiKey}</HelpDialog>
+          </span>
+          <input
+            type="password"
+            value={config.apiKey}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                apiKey: event.target.value,
+              }))
+            }
+            placeholder="Optional"
+          />
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Timeout ms</span>
+            <HelpDialog title="Timeout ms">{inferenceHelp.timeoutMs}</HelpDialog>
+          </span>
+          <input
+            type="number"
+            value={config.timeoutMs}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                timeoutMs: clampNumber(
+                  Number(event.target.value),
+                  current.timeoutMs,
+                  1000,
+                ),
+              }))
+            }
+          />
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Temperature</span>
+            <HelpDialog title="Temperature">
+              {inferenceHelp.temperature}
+            </HelpDialog>
+          </span>
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            max="2"
+            value={config.temperature}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                temperature: clampNumber(
+                  Number(event.target.value),
+                  current.temperature,
+                ),
+              }))
+            }
+          />
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Max output tokens</span>
+            <HelpDialog title="Max output tokens">
+              {inferenceHelp.maxOutputTokens}
+            </HelpDialog>
+          </span>
+          <input
+            type="number"
+            min="1"
+            value={config.maxOutputTokens}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                maxOutputTokens: clampNumber(
+                  Number(event.target.value),
+                  current.maxOutputTokens,
+                  1,
+                ),
+              }))
+            }
+          />
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Reasoning effort</span>
+            <HelpDialog title="Reasoning effort">
+              {inferenceHelp.reasoningEffort}
+            </HelpDialog>
+          </span>
+          <select
+            value={config.reasoningEffort}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                reasoningEffort: event.target
+                  .value as InferenceConfig["reasoningEffort"],
+              }))
+            }
+          >
+            <option value="off">off</option>
+            <option value="none">none</option>
+            <option value="minimal">minimal</option>
+            <option value="on">on</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+          </select>
+        </label>
+        <label>
+          <span className="field-label-row">
+            <span>Retries per row</span>
+            <HelpDialog title="Retries per row">
+              {inferenceHelp.maxRetries}
+            </HelpDialog>
+          </span>
+          <input
+            type="number"
+            min="0"
+            max="10"
+            value={config.maxRetries}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                maxRetries: clampNumber(
+                  Number(event.target.value),
+                  current.maxRetries,
+                ),
+              }))
+            }
+          />
+        </label>
+      </div>
+
+      <div className="run-control-row">
+        <label className="checkbox-item compact-row">
+          <input
+            type="checkbox"
+            checked={config.stopOnError}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                stopOnError: event.target.checked,
+              }))
+            }
+          />
+          <span className="field-label-row">
+            <span>Stop entire run on first row error</span>
+            <HelpDialog title="Stop on first error">
+              {inferenceHelp.stopOnError}
+            </HelpDialog>
+          </span>
+        </label>
+
+        <div className="checkbox-item compact-row row-limit-control">
+          <label className="compact-row">
+            <input
+              type="checkbox"
+              checked={config.limitRows}
+              onChange={(event) =>
+                setConfig((current) => ({
+                  ...current,
+                  limitRows: event.target.checked,
+                }))
+              }
+            />
+            <span className="field-label-row">
+              <span>Run first</span>
+              <HelpDialog title="Limit rows">
+                {inferenceHelp.limitRows}
+              </HelpDialog>
+            </span>
+          </label>
+          <input
+            aria-label="Maximum rows to run"
+            className="compact-number"
+            type="number"
+            min="1"
+            value={config.rowLimit}
+            onChange={(event) =>
+              setConfig((current) => ({
+                ...current,
+                rowLimit: clampNumber(Number(event.target.value), current.rowLimit, 1),
+              }))
+            }
+          />
+          <span>rows only</span>
+        </div>
+      </div>
+
+      {modelsError ? <div className="notice error">{modelsError}</div> : null}
+
+      <div className="panel-header">
+        <h2>System prompt</h2>
+        <select
+          value={systemPresetId}
+          onChange={(event) => {
+            const preset = SYSTEM_PROMPT_PRESETS.find(
+              (item) => item.id === event.target.value,
+            );
+            setSystemPresetId(event.target.value);
+            if (preset) {
+              setSystemPrompt(preset.value);
+              onApplyPresetColumnHeadingSelectors(preset, selectableColumns);
+            }
+          }}
+        >
+          {SYSTEM_PROMPT_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.label}
+              {presetHasColumnHeadingSelectors(preset) ? " [columns]" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      {selectedSystemPresetColumnHeadingSelectors.length > 0 ? (
+        <div className={styles.noticeWarn}>
+          This preset includes spreadsheet column heading selectors:{" "}
+          <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
+        </div>
+      ) : null}
+      <textarea
+        value={systemPrompt}
+        onChange={(event) => setSystemPrompt(event.target.value)}
+        rows={5}
+      />
+
+      <div className="panel-header">
+        <h2>Prompt template</h2>
+        <select
+          value={formatterPresetId}
+          onChange={(event) => {
+            const preset = FORMATTER_PRESETS.find(
+              (item) => item.id === event.target.value,
+            );
+            setFormatterPresetId(event.target.value);
+            if (preset) setPromptTemplate(preset.template);
+          }}
+        >
+          {FORMATTER_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <textarea
+        value={promptTemplate}
+        onChange={(event) => setPromptTemplate(event.target.value)}
+        rows={5}
+      />
+      <div className="hint mono">
+        Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"},
+        {"{{selected_json}}"}, {"{{all_labelled}}"}, {"{{all_json}}"},
+        {"{{selected_columns}}"}, {"{{all_columns}}"}, {"{{row.ColumnName}}"}.
+      </div>
+    </section>
+  );
+}

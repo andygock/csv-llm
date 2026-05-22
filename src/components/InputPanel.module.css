@@ -1,0 +1,56 @@
+.root {
+  composes: panel from global;
+  composes: stack from global;
+  composes: gap-10 from global;
+}
+
+.dropzone {
+  composes: dropzone from global;
+}
+
+.columnsHeader {
+  composes: panel-header from global;
+}
+
+.columnsGrid {
+  composes: checkbox-grid from global;
+}
+
+.checkboxItem {
+  composes: checkbox-item from global;
+}
+
+.noticeInfo {
+  border: 1px solid var(--border-color);
+  padding: var(--space-3);
+  font-size: var(--font-xs);
+  background: var(--notice-bg);
+  border-color: #4b4b4b;
+}
+
+.noticeWarn {
+  border: 1px solid var(--border-color);
+  padding: var(--space-3);
+  font-size: var(--font-xs);
+  background: var(--notice-bg);
+  border-color: #7f6f46;
+}
+
+.statsPanel {
+  border: 1px solid var(--border-color);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-xs);
+  background: var(--notice-bg);
+}
+
+.statsPanelHeader {
+  composes: stats-panel-header from global;
+}
+
+.muted {
+  composes: muted from global;
+}
+
+.mono {
+  composes: mono from global;
+}
