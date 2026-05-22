@@ -97,10 +97,11 @@ import type { PromptPreset } from "../types";
 
 export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = [
   {
-    id: "my-install-preset",
-    label: "My install preset",
-    value: "Respond with only the normalized part number.",
-    columnHeadingSelectors: ["Description", "Manufacturer"],
+    id: "developer-ticket-summary",
+    label: "Developer ticket summary",
+    value:
+      "Summarise the selected issue or bug report for a developer. Include the likely user impact and the next useful investigation step in one concise sentence.",
+    columnHeadingSelectors: ["Title", "Description", "Steps to Reproduce"],
   },
 ];
 ```
