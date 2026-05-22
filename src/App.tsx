@@ -7,6 +7,8 @@ import {
   type SpreadsheetFormat,
 } from "./lib/csv";
 import { HelpDialog } from "./components/HelpDialog";
+import { StatPill } from "./components/StatPill";
+import { StatPillRow } from "./components/StatPillRow";
 import {
   fetchModels,
   inferSingleRow,
@@ -1112,11 +1114,11 @@ export default function App() {
           <span className={`pill state-${processingState}`}>
             {processingState}
           </span>
-          <span className="pill">rows {stats.total}</span>
-          <span className="pill">done {stats.processed}</span>
-          <span className="pill">left {remaining}</span>
-          <span className="pill">ok {stats.success}</span>
-          <span className="pill">fail {stats.failed}</span>
+          <span className="pill">total rows {stats.total}</span>
+          <span className="pill">processed {stats.processed}</span>
+          <span className="pill">remaining {remaining}</span>
+          <span className="pill">succeeded {stats.success}</span>
+          <span className="pill">failed {stats.failed}</span>
         </div>
         <button
           className="theme-toggle"
@@ -1239,43 +1241,47 @@ export default function App() {
             <div className="stats-panel-header">
               <strong>Stats</strong>
               <HelpDialog
-                title="Stats abbreviations"
-                buttonLabel="Help for stats abbreviations"
+                title="Stats labels"
+                buttonLabel="Help for stats labels"
               >
                 <ul>
                   <li>
-                    <code>tot</code> = total tokens
+                    <code>total tokens</code> = all prompt plus completion
+                    tokens
                   </li>
                   <li>
-                    <code>p</code> = prompt tokens
+                    <code>prompt tokens</code> = tokens sent to the model
                   </li>
                   <li>
-                    <code>c</code> = completion tokens
+                    <code>completion tokens</code> = tokens returned by the
+                    model
                   </li>
                   <li>
-                    <code>rows</code> = rows with token usage
+                    <code>rows with usage</code> = rows that produced token
+                    or byte stats
                   </li>
                   <li>
-                    <code>t/row</code> = average tokens per row
+                    <code>tokens/row</code> = average tokens per processed row
                   </li>
                   <li>
-                    <code>min/max</code> = smallest and largest per-row token
-                    count
+                    <code>token min/max</code> = smallest and largest
+                    per-row token count
                   </li>
                   <li>
-                    <code>in</code> = bytes read
+                    <code>input bytes</code> = bytes read by the app
                   </li>
                   <li>
-                    <code>out</code> = bytes written
+                    <code>output bytes</code> = bytes written by the app
                   </li>
                   <li>
-                    <code>ms</code> = total duration in milliseconds
+                    <code>total ms</code> = total run duration in milliseconds
                   </li>
                   <li>
                     <code>ms/row</code> = average milliseconds per row
                   </li>
                   <li>
-                    <code>min/max</code> = shortest and longest row times
+                    <code>duration min/max</code> = shortest and longest row
+                    times
                   </li>
                 </ul>
               </HelpDialog>
@@ -1290,23 +1296,40 @@ export default function App() {
                     Token usage is not available for this run.
                   </div>
                 ) : (
-                  <div className="stats-line mono" title="Token usage summary">
-                    <span>tot {tokenStats.totalTokens}</span>
-                    <span>p {tokenStats.totalPromptTokens}</span>
-                    <span>c {tokenStats.totalCompletionTokens}</span>
-                    <span>rows {usedRowsWithUsage}</span>
-                    <span>t/row {avgTokensPerRow}</span>
-                    <span>
-                      min/max {minTokensPerRow}/{maxTokensPerRow}
-                    </span>
-                    <span>in {tokenStats.totalBytesIn}</span>
-                    <span>out {tokenStats.totalBytesOut}</span>
-                    <span>ms {tokenStats.totalDurationMs ?? 0}</span>
-                    <span>ms/row {avgDurationMs}</span>
-                    <span>
-                      min/max {minDurationMs}/{maxDurationMs}
-                    </span>
-                  </div>
+                  <StatPillRow title="Token usage summary">
+                    <StatPill
+                      label="total tokens"
+                      value={tokenStats.totalTokens}
+                    />
+                    <StatPill
+                      label="prompt tokens"
+                      value={tokenStats.totalPromptTokens}
+                    />
+                    <StatPill
+                      label="completion tokens"
+                      value={tokenStats.totalCompletionTokens}
+                    />
+                    <StatPill label="rows with usage" value={usedRowsWithUsage} />
+                    <StatPill label="tokens/row" value={avgTokensPerRow} />
+                    <StatPill
+                      label="token min/max"
+                      value={`${minTokensPerRow}/${maxTokensPerRow}`}
+                    />
+                    <StatPill label="input bytes" value={tokenStats.totalBytesIn} />
+                    <StatPill
+                      label="output bytes"
+                      value={tokenStats.totalBytesOut}
+                    />
+                    <StatPill
+                      label="total ms"
+                      value={tokenStats.totalDurationMs ?? 0}
+                    />
+                    <StatPill label="ms/row" value={avgDurationMs} />
+                    <StatPill
+                      label="duration min/max"
+                      value={`${minDurationMs}/${maxDurationMs}`}
+                    />
+                  </StatPillRow>
                 )}
               </>
             )}
