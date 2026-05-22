@@ -46,7 +46,6 @@ const ENV_DEFAULTS = {
 const DEFAULT_TEMPLATE =
   FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
 const RECENT_LOG_LIMIT = 300;
-const PREVIEW_ROW_LIMIT = 25;
 const DEFAULT_RUN_ROW_LIMIT = 10;
 const GITHUB_URL = "https://github.com/andygock/csv-llm";
 const APP_TITLE = "CSV LLM Processor";
@@ -294,13 +293,17 @@ export default function App() {
   const shouldPauseRef = useRef(false);
   const shouldCancelRef = useRef(false);
   const runningRef = useRef(false);
+  const shouldScrollPreviewRef = useRef(false);
+  const firstPreviewRowRef = useRef<HTMLTableRowElement | null>(null);
 
   const responseColumnExists = useMemo(
     () => headers.includes("response"),
     [headers],
   );
 
-  const previewRows = useMemo(() => rows.slice(0, PREVIEW_ROW_LIMIT), [rows]);
+  // Keep the preview aligned with the full loaded sheet so live updates are
+  // visible without hiding later rows behind an artificial cap.
+  const previewRows = rows;
 
   const displayedHeaders = useMemo(() => {
     if (displaySelectedOnly) {
@@ -450,6 +453,23 @@ export default function App() {
 
     document.title = APP_TITLE;
   }, [processingState, stats.processed, stats.total]);
+
+  useEffect(() => {
+    if (!shouldScrollPreviewRef.current) return;
+    if (processingState !== "running" || previewRows.length === 0) return;
+
+    shouldScrollPreviewRef.current = false;
+
+    const targetRow = firstPreviewRowRef.current;
+    if (!targetRow) return;
+
+    window.requestAnimationFrame(() => {
+      targetRow.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }, [previewRows.length, processingState]);
 
   const handleParsedSpreadsheet = useCallback(
     async (file: File) => {
@@ -977,6 +997,9 @@ export default function App() {
       totalDurationMs: 0,
       perRowDurations: [],
     });
+    // Scroll the preview into view on a fresh start so the user can watch
+    // the live response updates as they appear in the first row.
+    shouldScrollPreviewRef.current = true;
     await processRows(clearedRows);
   }, [addLog, processRows, processingState, rows]);
 
@@ -1757,7 +1780,7 @@ export default function App() {
           <h2>Preview</h2>
           <div className="inline-actions">
             <span className="muted mono">
-              showing first {previewRows.length} row
+              showing all {previewRows.length} row
               {previewRows.length === 1 ? "" : "s"}
             </span>
             <label className="checkbox-item">
@@ -1787,7 +1810,7 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {previewRows.length === 0 ? (
+            {previewRows.length === 0 ? (
                 <tr>
                   <td
                     colSpan={displayedHeaders.length + 1}
@@ -1798,7 +1821,10 @@ export default function App() {
                 </tr>
               ) : null}
               {previewRows.map((row, rowIndex) => (
-                <tr key={`row-${rowIndex}`}>
+                <tr
+                  key={`row-${rowIndex}`}
+                  ref={rowIndex === 0 ? firstPreviewRowRef : undefined}
+                >
                   <td className="mono">{rowIndex + 1}</td>
                   {(() => {
                     const isRowGenerating =

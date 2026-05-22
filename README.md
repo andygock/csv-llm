@@ -8,7 +8,7 @@ It loads a spreadsheet, lets you choose which columns to send, builds a prompt f
 
 - Drag and drop or browse to load spreadsheets
 - Read CSV, TSV, XLSX, XLS, XLSM, XLSB, ODS, and HTML table files
-- Preview the first 25 rows in a compact table
+- Preview all loaded rows in a compact table
 - Select which columns are sent to the model
 - Reusable system prompt presets, plus optional install-specific custom presets
 - Prompt templates with useful row placeholders
@@ -128,4 +128,4 @@ The prompt template supports these tokens:
 - The app reuses an existing `response` column if the input spreadsheet already has one.
 - Streaming is attempted first for the Responses API and falls back to a synchronous request if streaming fails.
 - Reasoning/thinking output is displayed when the endpoint returns it, but only the final answer is written to the spreadsheet.
-- Preview mode only shows the first 25 rows, but export includes the full loaded sheet.
+- Preview mode shows the full loaded sheet, and export preserves the same rows on download.
