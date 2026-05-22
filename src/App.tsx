@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -100,52 +99,6 @@ const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
     .filter(Boolean) ?? [];
 const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
   getColumnHeadingSelectors(preset).length > 0;
-
-type PreviewResponseCellProps = {
-  value: string;
-  onChange: (value: string) => void;
-};
-
-function PreviewResponseCell({ value, onChange }: PreviewResponseCellProps) {
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const resizeTextarea = useCallback(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    // Reset first so the next scrollHeight measurement reflects the new
-    // content and any wrapping caused by width changes.
-    textarea.style.height = "0px";
-    textarea.style.height = `${textarea.scrollHeight}px`;
-  }, []);
-
-  useLayoutEffect(() => {
-    resizeTextarea();
-  }, [resizeTextarea, value]);
-
-  useLayoutEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    // Recompute if the column width changes so wrapped text stays tightly
-    // sized instead of leaving excess blank space.
-    const observer = new ResizeObserver(() => {
-      resizeTextarea();
-    });
-
-    observer.observe(textarea);
-    return () => observer.disconnect();
-  }, [resizeTextarea]);
-
-  return (
-    <textarea
-      ref={textareaRef}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      rows={1}
-    />
-  );
-}
 
 const inferenceHelp = {
   baseUrl: (
@@ -315,6 +268,9 @@ export default function App() {
   const [logs, setLogs] = useState<ProcessLog[]>([]);
   const [globalError, setGlobalError] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  const [refreshingRowIndex, setRefreshingRowIndex] = useState<number | null>(
+    null,
+  );
 
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     try {
@@ -599,13 +555,157 @@ export default function App() {
     );
   }, []);
 
-  const updateResponseCell = useCallback((rowIndex: number, value: string) => {
-    setRows((current) =>
-      current.map((row, index) =>
-        index === rowIndex ? { ...row, response: value } : row,
-      ),
-    );
-  }, []);
+  const inferRowResponse = useCallback(
+    async (rowIndex: number, row: CsvRow, rowCount?: number) => {
+      const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
+      const rowLabel = rowCount ? `${rowIndex + 1}/${rowCount}` : `${rowIndex + 1}`;
+
+      setGlobalError("");
+      setRefreshingRowIndex(rowIndex);
+      setActivity({
+        rowIndex,
+        prompt,
+        thinking: "",
+        response: "",
+        error: "",
+      });
+      addLog(`Row ${rowLabel}: sending request.`, "info");
+
+      const startTime = performance.now();
+      let lastError = "";
+
+      try {
+        for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
+          try {
+            let result: RowResult | null = null;
+
+            if (config.endpoint === "responses" && attempt === 0) {
+              try {
+                let lastParsed: RowResult | null = null;
+                let lastFull = "";
+
+                await new Promise<void>((resolve, reject) => {
+                  const onDelta = (
+                    delta: string,
+                    full: string,
+                    raw?: Record<string, unknown>,
+                  ) => {
+                    lastFull = full;
+                    if (raw) {
+                      lastParsed = extractFromResponsesApi(raw);
+                    }
+
+                    setActivity((current) => ({
+                      ...current,
+                      response: full,
+                      thinking: lastParsed
+                        ? lastParsed.thinkingText
+                        : current.thinking,
+                    }));
+
+                    setRows((current) =>
+                      current.map((currentRow, index) =>
+                        index === rowIndex
+                          ? { ...currentRow, response: full }
+                          : currentRow,
+                      ),
+                    );
+                  };
+
+                  const onComplete = (_full: string) => {
+                    resolve();
+                  };
+
+                  const onError = (err: Error) => {
+                    reject(err);
+                  };
+
+                  void streamInfer(
+                    config,
+                    systemPrompt,
+                    prompt,
+                    onDelta,
+                    onComplete,
+                    onError,
+                  );
+                });
+
+                const lastParsedResult = lastParsed as RowResult | null;
+                const finalText =
+                  lastFull || (row.response ?? "");
+                result = {
+                  responseText: finalText,
+                  thinkingText: lastParsedResult?.thinkingText ?? "",
+                  raw: lastParsedResult?.raw ?? {},
+                } as RowResult;
+              } catch (err) {
+                addLog(
+                  `Row ${rowLabel}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
+                  "warn",
+                );
+              }
+            }
+
+            if (!result) {
+              result = await inferSingleRow(config, systemPrompt, prompt);
+            }
+
+            setRows((current) =>
+              current.map((currentRow, index) =>
+                index === rowIndex
+                  ? {
+                      ...currentRow,
+                      response: result.responseText,
+                    }
+                  : currentRow,
+              ),
+            );
+            setActivity({
+              rowIndex,
+              prompt,
+              thinking: result.thinkingText,
+              response: result.responseText,
+              error: "",
+            });
+
+            const duration = Math.round(performance.now() - startTime);
+            result.durationMs = duration;
+            addLog(`Row ${rowLabel}: success.`, "success");
+            return result;
+          } catch (error) {
+            lastError =
+              error instanceof Error ? error.message : "Unknown inference error.";
+            setActivity({
+              rowIndex,
+              prompt,
+              thinking: "",
+              response: "",
+              error: lastError,
+            });
+
+            if (attempt < config.maxRetries) {
+              addLog(
+                `Row ${rowLabel}: retry ${attempt + 1} after error: ${lastError}`,
+                "warn",
+              );
+              await sleep(400);
+            }
+          }
+        }
+
+        throw new Error(lastError || "Unknown inference error.");
+      } finally {
+        setRefreshingRowIndex((current) => (current === rowIndex ? null : current));
+      }
+    },
+    [
+      addLog,
+      config,
+      promptTemplate,
+      selectedColumns,
+      systemPrompt,
+    ],
+  );
 
   const clearResponses = useCallback(() => {
     setRows((current) => current.map((row) => ({ ...row, response: "" })));
@@ -720,199 +820,65 @@ export default function App() {
         setProcessingState("running");
 
         const row = runRows[rowIndex];
-        const prompt = renderPromptTemplate(
-          promptTemplate,
-          row,
-          selectedColumns,
-        );
-        setActivity({
-          rowIndex,
-          prompt,
-          thinking: "",
-          response: "",
-          error: "",
-        });
         setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
-        addLog(
-          `Row ${rowIndex + 1}/${rowsToProcess}: sending request.`,
-          "info",
-        );
-        const startTime = performance.now();
 
-        let lastError = "";
-        let resolved = false;
+        try {
+          const result = await inferRowResponse(rowIndex, row, rowsToProcess);
+          processed += 1;
+          success += 1;
+          setStats((current) => ({
+            ...current,
+            processed,
+            success,
+            failed,
+            currentRowIndex: rowIndex,
+          }));
 
-        for (let attempt = 0; attempt <= config.maxRetries; attempt += 1) {
           try {
-            let result: RowResult | null = null;
+            const bIn = (result.bytesIn ?? 0) as number;
+            const bOut = (result.bytesOut ?? 0) as number;
 
-            // Try streaming first when using the Responses API (server supports SSE)
-            if (config.endpoint === "responses" && attempt === 0) {
-              try {
-                let lastParsed: RowResult | null = null;
-                let lastFull = "";
+            const hasTokenUsage =
+              result.tokens?.prompt_tokens != null ||
+              result.tokens?.completion_tokens != null ||
+              result.tokens?.total_tokens != null;
 
-                await new Promise<void>((resolve, reject) => {
-                  const onDelta = (
-                    delta: string,
-                    full: string,
-                    raw?: Record<string, unknown>,
-                  ) => {
-                    lastFull = full;
-                    if (raw) {
-                      lastParsed = extractFromResponsesApi(raw);
-                    }
+            const promptTokens = result.tokens?.prompt_tokens ?? 0;
+            const completionTokens = result.tokens?.completion_tokens ?? 0;
+            const totalTokens =
+              result.tokens?.total_tokens ??
+              (hasTokenUsage ? promptTokens + completionTokens : 0);
 
-                    setActivity((current) => ({
-                      ...current,
-                      response: full,
-                      thinking: lastParsed
-                        ? lastParsed.thinkingText
-                        : current.thinking,
-                    }));
-
-                    setRows((current) =>
-                      current.map((currentRow, index) =>
-                        index === rowIndex
-                          ? { ...currentRow, response: full }
-                          : currentRow,
-                      ),
-                    );
-                  };
-
-                  const onComplete = (_full: string) => {
-                    resolve();
-                  };
-
-                  const onError = (err: Error) => {
-                    reject(err);
-                  };
-
-                  void streamInfer(
-                    config,
-                    systemPrompt,
-                    prompt,
-                    onDelta,
-                    onComplete,
-                    onError,
-                  );
-                });
-
-                // Use the last parsed frame/text from the stream as the final result
-                const lastParsedResult = lastParsed as RowResult | null;
-                const finalText =
-                  lastFull || (runRows[rowIndex]?.response ?? "");
-                result = {
-                  responseText: finalText,
-                  thinkingText: lastParsedResult?.thinkingText ?? "",
-                  raw: lastParsedResult?.raw ?? {},
-                } as RowResult;
-              } catch (err) {
-                // streaming failed: fall back to synchronous call (will be handled below)
-                addLog(
-                  `Row ${rowIndex + 1}/${rowsToProcess}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
-                  "warn",
-                );
-                // continue to call inferSingleRow below as fallback
-              }
-            }
-
-            if (!result) {
-              result = await inferSingleRow(config, systemPrompt, prompt);
-            }
-            processed += 1;
-            success += 1;
-            resolved = true;
-
-            setRows((current) =>
-              current.map((currentRow, index) =>
-                index === rowIndex
-                  ? {
-                      ...currentRow,
-                      response: result.responseText,
-                    }
-                  : currentRow,
-              ),
-            );
-            setStats((current) => ({
-              ...current,
-              processed,
-              success,
-              failed,
-              currentRowIndex: rowIndex,
+            setTokenStats((current) => ({
+              totalPromptTokens: hasTokenUsage
+                ? current.totalPromptTokens + promptTokens
+                : current.totalPromptTokens,
+              totalCompletionTokens: hasTokenUsage
+                ? current.totalCompletionTokens + completionTokens
+                : current.totalCompletionTokens,
+              totalTokens: hasTokenUsage
+                ? current.totalTokens + totalTokens
+                : current.totalTokens,
+              totalBytesIn: current.totalBytesIn + bIn,
+              totalBytesOut: current.totalBytesOut + bOut,
+              perRowTokens: hasTokenUsage
+                ? [...current.perRowTokens, totalTokens]
+                : current.perRowTokens,
+              tokensAvailable: current.tokensAvailable || hasTokenUsage,
+              totalDurationMs: (current.totalDurationMs ?? 0) +
+                (result.durationMs ?? 0),
+              perRowDurations: [
+                ...(current.perRowDurations ?? []),
+                result.durationMs ?? 0,
+              ],
             }));
-            setActivity({
-              rowIndex,
-              prompt,
-              thinking: result.thinkingText,
-              response: result.responseText,
-              error: "",
-            });
-            try {
-              const bIn = (result.bytesIn ?? 0) as number;
-              const bOut = (result.bytesOut ?? 0) as number;
-              const duration = Math.round(performance.now() - startTime);
-              result.durationMs = duration;
-
-              const hasTokenUsage =
-                result.tokens?.prompt_tokens != null ||
-                result.tokens?.completion_tokens != null ||
-                result.tokens?.total_tokens != null;
-
-              const promptTokens = result.tokens?.prompt_tokens ?? 0;
-              const completionTokens = result.tokens?.completion_tokens ?? 0;
-              const totalTokens =
-                result.tokens?.total_tokens ??
-                (hasTokenUsage ? promptTokens + completionTokens : 0);
-
-              setTokenStats((current) => ({
-                totalPromptTokens: hasTokenUsage
-                  ? current.totalPromptTokens + promptTokens
-                  : current.totalPromptTokens,
-                totalCompletionTokens: hasTokenUsage
-                  ? current.totalCompletionTokens + completionTokens
-                  : current.totalCompletionTokens,
-                totalTokens: hasTokenUsage
-                  ? current.totalTokens + totalTokens
-                  : current.totalTokens,
-                totalBytesIn: current.totalBytesIn + bIn,
-                totalBytesOut: current.totalBytesOut + bOut,
-                perRowTokens: hasTokenUsage
-                  ? [...current.perRowTokens, totalTokens]
-                  : current.perRowTokens,
-                tokensAvailable: current.tokensAvailable || hasTokenUsage,
-                totalDurationMs: (current.totalDurationMs ?? 0) + duration,
-                perRowDurations: [...(current.perRowDurations ?? []), duration],
-              }));
-            } catch (err) {
-              // ignore aggregation errors
-            }
-            addLog(`Row ${rowIndex + 1}/${rowsToProcess}: success.`, "success");
-            break;
-          } catch (error) {
-            lastError =
-              error instanceof Error
-                ? error.message
-                : "Unknown inference error.";
-            setActivity({
-              rowIndex,
-              prompt,
-              thinking: "",
-              response: "",
-              error: lastError,
-            });
-
-            if (attempt < config.maxRetries) {
-              addLog(
-                `Row ${rowIndex + 1}/${rowsToProcess}: retry ${attempt + 1} after error: ${lastError}`,
-                "warn",
-              );
-              await sleep(400);
-            }
+          } catch {
+            // ignore aggregation errors
           }
-        }
+        } catch (error) {
+          const lastError =
+            error instanceof Error ? error.message : "Unknown inference error.";
 
-        if (!resolved) {
           processed += 1;
           failed += 1;
           setStats((current) => ({
@@ -992,6 +958,31 @@ export default function App() {
     });
     await processRows(clearedRows);
   }, [addLog, processRows, processingState, rows]);
+
+  const handleRegenerateRow = useCallback(
+    async (rowIndex: number) => {
+      if (processingState === "running" || processingState === "paused") {
+        addLog(
+          "Finish the current run before regenerating a single row.",
+          "warn",
+        );
+        return;
+      }
+
+      const row = rows[rowIndex];
+      if (!row) return;
+
+      try {
+        await inferRowResponse(rowIndex, row);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Unknown inference error.";
+        addLog(`Row ${rowIndex + 1}: failed. ${message}`, "error");
+        setGlobalError(message);
+      }
+    },
+    [addLog, inferRowResponse, processingState, rows],
+  );
 
   const handlePause = useCallback(() => {
     if (processingState !== "running") return;
@@ -1782,20 +1773,57 @@ export default function App() {
               {previewRows.map((row, rowIndex) => (
                 <tr key={`row-${rowIndex}`}>
                   <td className="mono">{rowIndex + 1}</td>
-                  {displayedHeaders.map((header) => (
-                    <td key={`${rowIndex}-${header}`}>
-                      {header === "response" ? (
-                        <PreviewResponseCell
-                          value={row[header] ?? ""}
-                          onChange={(value) =>
-                            updateResponseCell(rowIndex, value)
-                          }
-                        />
-                      ) : (
-                        <div className="cell-value">{row[header] ?? ""}</div>
-                      )}
-                    </td>
-                  ))}
+                  {(() => {
+                    const isRowGenerating =
+                      (processingState === "running" &&
+                        stats.currentRowIndex === rowIndex) ||
+                      refreshingRowIndex === rowIndex;
+
+                    return displayedHeaders.map((header) => (
+                      <td
+                        key={`${rowIndex}-${header}`}
+                        className={header === "response" ? "response-cell" : ""}
+                      >
+                        {header === "response" ? (
+                          <div className="response-cell-content">
+                            <div className="response-text">
+                              {row[header] ?? ""}
+                            </div>
+                            {isRowGenerating ? (
+                              <div
+                                className="response-progress"
+                                aria-hidden="true"
+                              >
+                                <span />
+                              </div>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="response-refresh-button"
+                              title={`Regenerate response for row ${rowIndex + 1}`}
+                              aria-label={`Regenerate response for row ${rowIndex + 1}`}
+                              onClick={() => void handleRegenerateRow(rowIndex)}
+                              disabled={
+                                refreshingRowIndex === rowIndex ||
+                                processingState === "running" ||
+                                processingState === "paused"
+                              }
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                focusable="false"
+                              >
+                                <path d="M17.65 6.35A7.95 7.95 0 0 0 12 4V1L7 6l5 5V7a5 5 0 1 1-4.9 6h-2.02A7 7 0 1 0 17.65 6.35Z" />
+                              </svg>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="cell-value">{row[header] ?? ""}</div>
+                        )}
+                      </td>
+                    ));
+                  })()}
                 </tr>
               ))}
             </tbody>

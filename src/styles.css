@@ -93,7 +93,11 @@ pre,
   gap: var(--space-4);
   border: 1px solid var(--border-color);
   background:
-    linear-gradient(135deg, rgba(97, 175, 239, 0.08), rgba(198, 120, 221, 0.05)),
+    linear-gradient(
+      135deg,
+      rgba(97, 175, 239, 0.08),
+      rgba(198, 120, 221, 0.05)
+    ),
     var(--panel-bg);
   padding: var(--space-4);
 }
@@ -708,19 +712,6 @@ td {
   max-width: 320px;
 }
 
-.table-wrap textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--compact-control-min-height);
-  max-height: none;
-  resize: none;
-  overflow: hidden;
-  padding: var(--space-1) var(--space-2);
-  line-height: 1.2;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 th {
   position: sticky;
   top: 0;
@@ -736,6 +727,90 @@ th {
   white-space: pre-wrap;
   word-break: break-word;
   min-width: 80px;
+}
+
+.response-cell {
+  position: relative;
+  white-space: normal;
+}
+
+.response-cell-content {
+  position: relative;
+  min-height: var(--compact-control-min-height);
+  padding-right: 20px;
+}
+
+.response-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.response-refresh-button {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.response-refresh-button:hover:not(:disabled) {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.response-refresh-button:disabled {
+  cursor: not-allowed;
+}
+
+.response-refresh-button svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+
+.response-progress {
+  position: absolute;
+  left: 1px;
+  right: 20px;
+  bottom: 1px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  pointer-events: none;
+}
+
+.response-progress span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--link-color) 50%,
+    transparent 100%
+  );
+  animation: response-progress-indeterminate 1.05s linear infinite;
+}
+
+@keyframes response-progress-indeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
 }
 
 .empty-cell {
