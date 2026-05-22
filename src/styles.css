@@ -711,9 +711,14 @@ td {
 .table-wrap textarea {
   width: 100%;
   min-width: 0;
-  max-height: 120px;
-  resize: vertical;
-  overflow: auto;
+  min-height: var(--compact-control-min-height);
+  max-height: none;
+  resize: none;
+  overflow: hidden;
+  padding: var(--space-1) var(--space-2);
+  line-height: 1.2;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 th {

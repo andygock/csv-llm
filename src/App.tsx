@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   exportSpreadsheet,
   parseSpreadsheetFile,
@@ -93,6 +100,52 @@ const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
     .filter(Boolean) ?? [];
 const presetHasColumnHeadingSelectors = (preset: PromptPreset) =>
   getColumnHeadingSelectors(preset).length > 0;
+
+type PreviewResponseCellProps = {
+  value: string;
+  onChange: (value: string) => void;
+};
+
+function PreviewResponseCell({ value, onChange }: PreviewResponseCellProps) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const resizeTextarea = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    // Reset first so the next scrollHeight measurement reflects the new
+    // content and any wrapping caused by width changes.
+    textarea.style.height = "0px";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    resizeTextarea();
+  }, [resizeTextarea, value]);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    // Recompute if the column width changes so wrapped text stays tightly
+    // sized instead of leaving excess blank space.
+    const observer = new ResizeObserver(() => {
+      resizeTextarea();
+    });
+
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [resizeTextarea]);
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      rows={1}
+    />
+  );
+}
 
 const inferenceHelp = {
   baseUrl: (
@@ -1732,12 +1785,11 @@ export default function App() {
                   {displayedHeaders.map((header) => (
                     <td key={`${rowIndex}-${header}`}>
                       {header === "response" ? (
-                        <textarea
+                        <PreviewResponseCell
                           value={row[header] ?? ""}
-                          onChange={(event) =>
-                            updateResponseCell(rowIndex, event.target.value)
+                          onChange={(value) =>
+                            updateResponseCell(rowIndex, value)
                           }
-                          rows={3}
                         />
                       ) : (
                         <div className="cell-value">{row[header] ?? ""}</div>
