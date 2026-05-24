@@ -10,20 +10,28 @@ export type PromptPreset = {
 };
 
 export type PromptSessionBundle = {
-  schema: "csv-llm/prompt-bundle";
+  schema: "csv-llm/inference-session";
   schemaVersion: number;
   app: {
     name: string;
     version: string;
   };
   createdAt: string;
+  config: InferenceConfig;
   systemPrompt: string;
   promptTemplate: string;
+  systemPresetId: string;
+  formatterPresetId: string;
+  selectedColumns: string[];
 };
 
 export type PromptSessionImportResult = {
+  config?: InferenceConfig;
   systemPrompt: string;
   promptTemplate: string;
+  systemPresetId?: string;
+  formatterPresetId?: string;
+  selectedColumns?: string[];
   schemaVersion: number;
   warnings: string[];
 };

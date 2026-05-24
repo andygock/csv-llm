@@ -8,7 +8,12 @@ import {
   type SetStateAction,
 } from "react";
 import { HelpDialog } from "./HelpDialog";
-import type { EndpointType, InferenceConfig, ModelInfo, PromptPreset } from "../types";
+import type {
+  EndpointType,
+  InferenceConfig,
+  ModelInfo,
+  PromptPreset,
+} from "../types";
 import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "../data/presets";
 import {
   isPromptBundleError,
@@ -134,6 +139,8 @@ type InferencePanelProps = {
   models: ModelInfo[];
   modelsLoading: boolean;
   modelsError: string;
+  selectedColumns: string[];
+  setSelectedColumns: Dispatch<SetStateAction<string[]>>;
   systemPrompt: string;
   setSystemPrompt: Dispatch<SetStateAction<string>>;
   promptTemplate: string;
@@ -160,6 +167,8 @@ export function InferencePanel({
   models,
   modelsLoading,
   modelsError,
+  selectedColumns,
+  setSelectedColumns,
   systemPrompt,
   setSystemPrompt,
   promptTemplate,
@@ -212,30 +221,93 @@ export function InferencePanel({
         return;
       }
 
+      if (result.config) {
+        setConfig((current) => ({ ...current, ...result.config }));
+      }
+
       setSystemPrompt(result.systemPrompt);
       setPromptTemplate(result.promptTemplate);
 
+      if (result.systemPresetId !== undefined) {
+        setSystemPresetId(result.systemPresetId);
+      }
+      if (result.formatterPresetId !== undefined) {
+        setFormatterPresetId(result.formatterPresetId);
+      }
+
       const summary = [
-        `Loaded prompt bundle from "${file.name}".`,
+        `Loaded inference session from "${file.name}".`,
         `schemaVersion: ${result.schemaVersion}.`,
       ];
 
-      if (result.warnings.length > 0) {
+      const warnings = [...result.warnings];
+      if (result.selectedColumns !== undefined) {
+        const sanitizedColumns = result.selectedColumns
+          .map((column) => column.trim())
+          .filter(Boolean);
+        const nextSelectedColumns =
+          selectableColumns.length > 0
+            ? sanitizedColumns.filter((column) =>
+                selectableColumns.includes(column),
+              )
+            : sanitizedColumns;
+
+        setSelectedColumns(nextSelectedColumns);
+
+        if (selectableColumns.length > 0) {
+          const missingColumns = sanitizedColumns.filter(
+            (column) => !selectableColumns.includes(column),
+          );
+          if (missingColumns.length > 0) {
+            warnings.push(
+              `Some saved selectedColumns entries were not present in the current spreadsheet and were ignored: ${missingColumns.join(", ")}.`,
+            );
+          }
+          if (nextSelectedColumns.length === 0 && sanitizedColumns.length > 0) {
+            warnings.push(
+              "None of the saved selectedColumns matched the current spreadsheet headers, so the selection is empty right now.",
+            );
+          }
+        } else {
+          warnings.push(
+            "The bundle included selectedColumns, but no spreadsheet is currently loaded. The selection was stored in state and will be visible once a spreadsheet is loaded.",
+          );
+        }
+      } else if (result.systemPresetId !== undefined) {
+        const preset = SYSTEM_PROMPT_PRESETS.find(
+          (item) => item.id === result.systemPresetId,
+        );
+        if (preset) {
+          onApplyPresetColumnHeadingSelectors(preset, selectableColumns);
+        }
+      }
+
+      if (warnings.length > 0) {
         showPromptBundleMessage(
           "warn",
-          "Prompt bundle loaded with compatibility warnings.",
-          [...summary, ...result.warnings],
+          "Inference session loaded with compatibility warnings.",
+          [...summary, ...warnings],
         );
       } else {
-        showPromptBundleMessage("info", "Prompt bundle loaded successfully.", summary);
+        showPromptBundleMessage(
+          "info",
+          "Inference session loaded successfully.",
+          summary,
+        );
       }
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : "Unknown prompt bundle error.";
-      showPromptBundleMessage("error", "Could not load the prompt bundle.", [
-        message,
-        "The file was not applied. Check the file contents and try again.",
-      ]);
+        error instanceof Error
+          ? error.message
+          : "Unknown inference session error.";
+      showPromptBundleMessage(
+        "error",
+        "Could not load the inference session.",
+        [
+          message,
+          "The file was not applied. Check the file contents and try again.",
+        ],
+      );
     } finally {
       setPromptBundleBusy(false);
       setPromptDropTarget(null);
@@ -253,16 +325,14 @@ export function InferencePanel({
     await loadPromptBundleFile(file);
   };
 
-  const handlePromptBundleDrop = async (
-    event: DragEvent<HTMLDivElement>,
-  ) => {
+  const handlePromptBundleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
 
     const file = event.dataTransfer.files?.[0];
     if (!file) {
       showPromptBundleMessage("error", "No file was dropped.", [
-        "Drop a .json file that contains both systemPrompt and promptTemplate.",
+        "Drop a .json file that contains the inference session bundle.",
       ]);
       return;
     }
@@ -298,7 +368,14 @@ export function InferencePanel({
   };
 
   const exportPromptBundle = () => {
-    const bundle = serializePromptBundle(systemPrompt, promptTemplate);
+    const bundle = serializePromptBundle(
+      config,
+      systemPrompt,
+      promptTemplate,
+      systemPresetId,
+      formatterPresetId,
+      selectedColumns,
+    );
     const blob = new Blob([bundle], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -308,9 +385,9 @@ export function InferencePanel({
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    showPromptBundleMessage("info", "Prompt bundle exported.", [
-      "The JSON file includes the current system prompt and prompt template.",
-      "You can drag that file back onto either prompt editor later to restore both fields together.",
+    showPromptBundleMessage("info", "Inference session exported.", [
+      "The JSON file includes the full inference config, system prompt, prompt template, preset selections, and selected input columns.",
+      "You can drag that file back onto either prompt editor later to restore the session.",
     ]);
   };
 
@@ -319,8 +396,12 @@ export function InferencePanel({
       <div className="panel-header">
         <h2>Inference</h2>
         <div className="inline-actions">
-          <button className="button secondary" onClick={exportPromptBundle} type="button">
-            Save prompts
+          <button
+            className="button secondary"
+            onClick={exportPromptBundle}
+            type="button"
+          >
+            Save session
           </button>
           <button
             className="button secondary"
@@ -328,9 +409,13 @@ export function InferencePanel({
             type="button"
             disabled={promptBundleBusy}
           >
-            {promptBundleBusy ? "Loading..." : "Load JSON"}
+            {promptBundleBusy ? "Loading..." : "Load session"}
           </button>
-          <button className="button secondary" onClick={onApplyEnvDefaults} type="button">
+          <button
+            className="button secondary"
+            onClick={onApplyEnvDefaults}
+            type="button"
+          >
             Use env
           </button>
           <button
@@ -424,7 +509,9 @@ export function InferencePanel({
         <label>
           <span className="field-label-row">
             <span>Timeout ms</span>
-            <HelpDialog title="Timeout ms">{inferenceHelp.timeoutMs}</HelpDialog>
+            <HelpDialog title="Timeout ms">
+              {inferenceHelp.timeoutMs}
+            </HelpDialog>
           </span>
           <input
             type="number"
@@ -588,7 +675,11 @@ export function InferencePanel({
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                rowLimit: clampNumber(Number(event.target.value), current.rowLimit, 1),
+                rowLimit: clampNumber(
+                  Number(event.target.value),
+                  current.rowLimit,
+                  1,
+                ),
               }))
             }
           />
@@ -639,10 +730,10 @@ export function InferencePanel({
           onChange={(event) => setSystemPrompt(event.target.value)}
           rows={5}
         />
-        <div className={styles.promptEditorHint}>
-          Drop a JSON prompt bundle here to load both prompts. Extra fields are
-          ignored for compatibility with future exports.
-        </div>
+        {/* <div className={styles.promptEditorHint}>
+          Drop a JSON session bundle here to load the full inference state.
+          Extra fields are ignored for compatibility with future exports.
+        </div> */}
       </div>
 
       <div className="panel-header">
@@ -676,9 +767,9 @@ export function InferencePanel({
           onChange={(event) => setPromptTemplate(event.target.value)}
           rows={5}
         />
-        <div className={styles.promptEditorHint}>
-          Save and reload both prompt fields together with the JSON bundle.
-        </div>
+        {/* <div className={styles.promptEditorHint}>
+          Save and reload the full inference session together with the JSON bundle.
+        </div> */}
       </div>
       <div className="hint mono">
         Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"},
@@ -687,7 +778,10 @@ export function InferencePanel({
       </div>
 
       {promptBundleMessage ? (
-        <div className={`notice ${promptBundleMessage.kind}`} aria-live="polite">
+        <div
+          className={`notice ${promptBundleMessage.kind}`}
+          aria-live="polite"
+        >
           <strong>{promptBundleMessage.title}</strong>
           {promptBundleMessage.details.length > 0 ? (
             <ul>

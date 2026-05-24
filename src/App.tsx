@@ -53,15 +53,31 @@ export default function App() {
         spreadsheet.setExportFormat(parsed.format);
         spreadsheet.setHeaders(nextHeaders);
         spreadsheet.setRows(nextRows);
-        const currentPreset = inference.selectedSystemPreset;
-        if (
-          !currentPreset ||
-          !inference.applyPresetColumnHeadingSelectors(
-            currentPreset,
-            selectableHeaders,
-          )
-        ) {
-          spreadsheet.setSelectedColumns([]);
+
+        const savedSelectedColumns = spreadsheet.selectedColumns;
+        const restoredSelectedColumns = savedSelectedColumns.filter((column) =>
+          selectableHeaders.includes(column),
+        );
+
+        if (savedSelectedColumns.length > 0) {
+          spreadsheet.setSelectedColumns(restoredSelectedColumns);
+          if (restoredSelectedColumns.length < savedSelectedColumns.length) {
+            inference.addLog(
+              "Some restored input columns were not found in the loaded spreadsheet and were left out.",
+              "warn",
+            );
+          }
+        } else {
+          const currentPreset = inference.selectedSystemPreset;
+          if (
+            !currentPreset ||
+            !inference.applyPresetColumnHeadingSelectors(
+              currentPreset,
+              selectableHeaders,
+            )
+          ) {
+            spreadsheet.setSelectedColumns([]);
+          }
         }
         spreadsheet.setSpreadsheetWarnings(parsed.warnings);
 
@@ -178,6 +194,8 @@ export default function App() {
           models={inference.models}
           modelsLoading={inference.modelsLoading}
           modelsError={inference.modelsError}
+          selectedColumns={spreadsheet.selectedColumns}
+          setSelectedColumns={spreadsheet.setSelectedColumns}
           systemPrompt={inference.systemPrompt}
           setSystemPrompt={inference.setSystemPrompt}
           promptTemplate={inference.promptTemplate}
