@@ -9,6 +9,30 @@ export type PromptPreset = {
   columnHeadingSelectors?: string[];
 };
 
+export type PromptSessionBundle = {
+  schema: "csv-llm/prompt-bundle";
+  schemaVersion: number;
+  app: {
+    name: string;
+    version: string;
+  };
+  createdAt: string;
+  systemPrompt: string;
+  promptTemplate: string;
+};
+
+export type PromptSessionImportResult = {
+  systemPrompt: string;
+  promptTemplate: string;
+  schemaVersion: number;
+  warnings: string[];
+};
+
+export type PromptSessionImportError = {
+  title: string;
+  details: string[];
+};
+
 export type FormatterPreset = {
   id: string;
   label: string;

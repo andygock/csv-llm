@@ -12,6 +12,8 @@ It loads a spreadsheet, lets you choose which columns to send, builds a prompt f
 - Select which columns are sent to the model
 - Reusable system prompt presets, plus optional install-specific custom presets
 - Prompt templates with useful row placeholders
+- Save and reload the current system prompt and prompt template together as a versioned JSON bundle
+- Drag and drop that JSON bundle onto either prompt editor to restore both fields at once
 - Automatic preset-driven column selection when presets define exact header matches
 - Fetch and choose models from the configured `/v1/models` endpoint
 - Configure base URL, endpoint, API key, timeout, temperature, max output tokens, retries, reasoning effort, and row limits
@@ -122,6 +124,16 @@ The prompt template supports these tokens:
 - `{{selected_columns}}`
 - `{{all_columns}}`
 - `{{row.ColumnName}}`
+
+## Prompt Bundle Export
+
+The Inference panel includes `Save prompts` and `Load JSON` actions for the current system prompt and prompt template.
+
+- `Save prompts` writes both fields to a versioned JSON file.
+- `Load JSON` restores both fields from a saved bundle.
+- Dropping the JSON file onto either the system prompt or prompt template editor loads both fields together.
+
+The loader accepts older exports that still contain `systemPrompt` and `promptTemplate` at the top level, ignores unknown extra fields for forward compatibility, and shows detailed error messages when the file is invalid or incomplete.
 
 ## Notes
 

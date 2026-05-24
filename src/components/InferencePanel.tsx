@@ -1,7 +1,20 @@
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type DragEvent,
+  type SetStateAction,
+} from "react";
 import { HelpDialog } from "./HelpDialog";
 import type { EndpointType, InferenceConfig, ModelInfo, PromptPreset } from "../types";
 import { FORMATTER_PRESETS, SYSTEM_PROMPT_PRESETS } from "../data/presets";
+import {
+  isPromptBundleError,
+  parsePromptBundleFile,
+  serializePromptBundle,
+} from "../lib/promptSession";
 import styles from "./InferencePanel.module.css";
 
 const endpointOptions: EndpointType[] = [
@@ -160,6 +173,17 @@ export function InferencePanel({
   onApplyEnvDefaults,
   onRefreshModels,
 }: InferencePanelProps) {
+  const promptBundleInputRef = useRef<HTMLInputElement | null>(null);
+  const [promptBundleMessage, setPromptBundleMessage] = useState<{
+    kind: "info" | "warn" | "error";
+    title: string;
+    details: string[];
+  } | null>(null);
+  const [promptDropTarget, setPromptDropTarget] = useState<
+    "system" | "template" | null
+  >(null);
+  const [promptBundleBusy, setPromptBundleBusy] = useState(false);
+
   const selectedSystemPreset = useMemo(
     () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
     [systemPresetId],
@@ -169,11 +193,143 @@ export function InferencePanel({
     [selectedSystemPreset],
   );
 
+  const showPromptBundleMessage = (
+    kind: "info" | "warn" | "error",
+    title: string,
+    details: string[] = [],
+  ) => {
+    setPromptBundleMessage({ kind, title, details });
+  };
+
+  const loadPromptBundleFile = async (file: File) => {
+    setPromptBundleBusy(true);
+
+    try {
+      const result = await parsePromptBundleFile(file);
+
+      if (isPromptBundleError(result)) {
+        showPromptBundleMessage("error", result.title, result.details);
+        return;
+      }
+
+      setSystemPrompt(result.systemPrompt);
+      setPromptTemplate(result.promptTemplate);
+
+      const summary = [
+        `Loaded prompt bundle from "${file.name}".`,
+        `schemaVersion: ${result.schemaVersion}.`,
+      ];
+
+      if (result.warnings.length > 0) {
+        showPromptBundleMessage(
+          "warn",
+          "Prompt bundle loaded with compatibility warnings.",
+          [...summary, ...result.warnings],
+        );
+      } else {
+        showPromptBundleMessage("info", "Prompt bundle loaded successfully.", summary);
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unknown prompt bundle error.";
+      showPromptBundleMessage("error", "Could not load the prompt bundle.", [
+        message,
+        "The file was not applied. Check the file contents and try again.",
+      ]);
+    } finally {
+      setPromptBundleBusy(false);
+      setPromptDropTarget(null);
+      if (promptBundleInputRef.current) {
+        promptBundleInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handlePromptBundleInput = async (
+    event: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    await loadPromptBundleFile(file);
+  };
+
+  const handlePromptBundleDrop = async (
+    event: DragEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const file = event.dataTransfer.files?.[0];
+    if (!file) {
+      showPromptBundleMessage("error", "No file was dropped.", [
+        "Drop a .json file that contains both systemPrompt and promptTemplate.",
+      ]);
+      return;
+    }
+
+    await loadPromptBundleFile(file);
+  };
+
+  const handlePromptBundleDragEnter = (
+    event: DragEvent<HTMLDivElement>,
+    target: "system" | "template",
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPromptDropTarget(target);
+  };
+
+  const handlePromptBundleDragOver = (
+    event: DragEvent<HTMLDivElement>,
+    target: "system" | "template",
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPromptDropTarget(target);
+  };
+
+  const handlePromptBundleDragLeave = (
+    event: DragEvent<HTMLDivElement>,
+    target: "system" | "template",
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setPromptDropTarget((current) => (current === target ? null : current));
+  };
+
+  const exportPromptBundle = () => {
+    const bundle = serializePromptBundle(systemPrompt, promptTemplate);
+    const blob = new Blob([bundle], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "csv-llm-prompt-bundle.json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    showPromptBundleMessage("info", "Prompt bundle exported.", [
+      "The JSON file includes the current system prompt and prompt template.",
+      "You can drag that file back onto either prompt editor later to restore both fields together.",
+    ]);
+  };
+
   return (
     <section className={styles.root}>
       <div className="panel-header">
         <h2>Inference</h2>
         <div className="inline-actions">
+          <button className="button secondary" onClick={exportPromptBundle} type="button">
+            Save prompts
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => promptBundleInputRef.current?.click()}
+            type="button"
+            disabled={promptBundleBusy}
+          >
+            {promptBundleBusy ? "Loading..." : "Load JSON"}
+          </button>
           <button className="button secondary" onClick={onApplyEnvDefaults} type="button">
             Use env
           </button>
@@ -183,7 +339,7 @@ export function InferencePanel({
             type="button"
             disabled={modelsLoading}
           >
-            {modelsLoading ? "Refreshing…" : "Refresh models"}
+            {modelsLoading ? "Refreshing..." : "Refresh models"}
           </button>
         </div>
       </div>
@@ -471,11 +627,23 @@ export function InferencePanel({
           <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
         </div>
       ) : null}
-      <textarea
-        value={systemPrompt}
-        onChange={(event) => setSystemPrompt(event.target.value)}
-        rows={5}
-      />
+      <div
+        className={`${styles.promptEditorShell} ${promptDropTarget === "system" ? styles.promptEditorShellActive : ""}`}
+        onDragEnter={(event) => handlePromptBundleDragEnter(event, "system")}
+        onDragOver={(event) => handlePromptBundleDragOver(event, "system")}
+        onDragLeave={(event) => handlePromptBundleDragLeave(event, "system")}
+        onDrop={handlePromptBundleDrop}
+      >
+        <textarea
+          value={systemPrompt}
+          onChange={(event) => setSystemPrompt(event.target.value)}
+          rows={5}
+        />
+        <div className={styles.promptEditorHint}>
+          Drop a JSON prompt bundle here to load both prompts. Extra fields are
+          ignored for compatibility with future exports.
+        </div>
+      </div>
 
       <div className="panel-header">
         <h2>Prompt template</h2>
@@ -496,16 +664,47 @@ export function InferencePanel({
           ))}
         </select>
       </div>
-      <textarea
-        value={promptTemplate}
-        onChange={(event) => setPromptTemplate(event.target.value)}
-        rows={5}
-      />
+      <div
+        className={`${styles.promptEditorShell} ${promptDropTarget === "template" ? styles.promptEditorShellActive : ""}`}
+        onDragEnter={(event) => handlePromptBundleDragEnter(event, "template")}
+        onDragOver={(event) => handlePromptBundleDragOver(event, "template")}
+        onDragLeave={(event) => handlePromptBundleDragLeave(event, "template")}
+        onDrop={handlePromptBundleDrop}
+      >
+        <textarea
+          value={promptTemplate}
+          onChange={(event) => setPromptTemplate(event.target.value)}
+          rows={5}
+        />
+        <div className={styles.promptEditorHint}>
+          Save and reload both prompt fields together with the JSON bundle.
+        </div>
+      </div>
       <div className="hint mono">
         Tokens available: {"{{selected_labelled}}"}, {"{{selected_joined}}"},
         {"{{selected_json}}"}, {"{{all_labelled}}"}, {"{{all_json}}"},
         {"{{selected_columns}}"}, {"{{all_columns}}"}, {"{{row.ColumnName}}"}.
       </div>
+
+      {promptBundleMessage ? (
+        <div className={`notice ${promptBundleMessage.kind}`} aria-live="polite">
+          <strong>{promptBundleMessage.title}</strong>
+          {promptBundleMessage.details.length > 0 ? (
+            <ul>
+              {promptBundleMessage.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      <input
+        ref={promptBundleInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={handlePromptBundleInput}
+      />
     </section>
   );
 }
