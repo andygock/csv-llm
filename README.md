@@ -105,6 +105,7 @@ Current built-ins include:
 - Product description
 - Address format check
 - Event attendee tag
+- Image description
 - Blank
 
 Each preset can optionally define `columnHeadingSelectors`. When present, the app:

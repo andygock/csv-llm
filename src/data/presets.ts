@@ -37,6 +37,15 @@ const BASE_SYSTEM_PROMPT_PRESETS: PromptPreset[] = [
     columnHeadingSelectors: ["Name", "Organisation", "Role", "Ticket Type"],
   },
   {
+    id: "image-description-demo",
+    label: "Image description",
+    value:
+      "Describe the attached image in one concise, factual paragraph. Mention the main subject, setting, visible actions, and important readable text when present. Do not invent details that cannot be seen. If no image is attached or the image cannot be understood, say so clearly.",
+    // Image batches create this column automatically, keeping the filename in
+    // the text prompt while the image itself is sent as multimodal content.
+    columnHeadingSelectors: ["filename"],
+  },
+  {
     id: "blank",
     label: "Blank",
     value: "",
