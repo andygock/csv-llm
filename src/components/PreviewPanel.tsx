@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import type { CsvRow, ProcessingState } from "../types";
+import type { CsvRow, ImageAsset, ProcessingState } from "../types";
 import styles from "./PreviewPanel.module.css";
 
 type PreviewPanelProps = {
@@ -12,6 +12,7 @@ type PreviewPanelProps = {
   refreshingRowIndex: number | null;
   onRegenerateRow: (rowIndex: number) => void;
   firstPreviewRowRef: RefObject<HTMLTableRowElement | null>;
+  imageAssets: ImageAsset[];
 };
 
 const PREVIEW_PAGE_SIZE = 100;
@@ -26,6 +27,7 @@ export function PreviewPanel({
   refreshingRowIndex,
   onRegenerateRow,
   firstPreviewRowRef,
+  imageAssets,
 }: PreviewPanelProps) {
   const totalPages = Math.max(1, Math.ceil(previewRows.length / PREVIEW_PAGE_SIZE));
   const [page, setPage] = useState(0);
@@ -91,6 +93,7 @@ export function PreviewPanel({
           <thead>
             <tr>
               <th>#</th>
+              {imageAssets.length > 0 ? <th>Image preview</th> : null}
               {displayedHeaders.map((header) => (
                 <th
                   key={header}
@@ -104,8 +107,8 @@ export function PreviewPanel({
           <tbody>
             {previewRows.length === 0 ? (
               <tr>
-                <td colSpan={displayedHeaders.length + 1} className={styles.emptyCell}>
-                  Load a spreadsheet to preview data.
+                <td colSpan={displayedHeaders.length + (imageAssets.length > 0 ? 2 : 1)} className={styles.emptyCell}>
+                  Load a spreadsheet or images to preview data.
                 </td>
               </tr>
             ) : null}
@@ -117,6 +120,24 @@ export function PreviewPanel({
                   ref={rowIndex === 0 ? firstPreviewRowRef : undefined}
                 >
                 <td className="mono">{rowIndex + 1}</td>
+                {imageAssets.length > 0 ? (
+                  <td className={styles.thumbnailCell}>
+                    {imageAssets[rowIndex] ? (
+                      <a
+                        href={imageAssets[rowIndex].thumbnailUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Open ${imageAssets[rowIndex].fileName}`}
+                      >
+                        <img
+                          className={styles.thumbnail}
+                          src={imageAssets[rowIndex].thumbnailUrl}
+                          alt={`Preview of ${imageAssets[rowIndex].fileName}`}
+                        />
+                      </a>
+                    ) : null}
+                  </td>
+                ) : null}
                 {displayedHeaders.map((header) => {
                   const isRowGenerating =
                     (processingState === "running" && currentRowIndex === rowIndex) ||

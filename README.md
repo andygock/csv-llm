@@ -1,12 +1,15 @@
 # CSV LLM Processor
 
-CSV LLM Processor is a local spreadsheet inference workspace for running one-row-at-a-time LLM processing against an OpenAI-compatible endpoint such as LM Studio.
+CSV LLM Processor is a local spreadsheet and image-batch inference workspace for running one-row-at-a-time LLM processing against an OpenAI-compatible endpoint such as LM Studio.
 
-It loads a spreadsheet, lets you choose which columns to send, builds a prompt from a reusable template, and writes the final answer back into a `response` column for export.
+It loads a spreadsheet or a batch of images, builds a prompt from a reusable template, and writes the final answer back into a `response` column for export.
 
 ## Features
 
 - Drag and drop or browse to load spreadsheets
+- Upload multiple JPEG, PNG, WebP, or GIF images for multimodal inference
+- Create one output row per image with `filename` and `response` columns
+- Show preview-only image thumbnails for cross-referencing model output
 - Read CSV, TSV, XLSX, XLS, XLSM, XLSB, ODS, and HTML table files
 - Preview all loaded rows in a paginated table
 - Select which columns are sent to the model
@@ -29,14 +32,28 @@ It loads a spreadsheet, lets you choose which columns to send, builds a prompt f
 
 ## How It Works
 
-1. Load a spreadsheet.
-2. Choose one or more input columns.
+1. Load a spreadsheet or select one or more images.
+2. Choose one or more input columns. Image batches select `filename` automatically.
 3. Pick a system prompt preset or write your own prompt.
 4. Pick a prompt template.
 5. Set the endpoint and model.
 6. Start processing.
 
-Each row is sent independently. The app updates the preview table as results arrive and keeps the latest response in the `response` column.
+Each row is sent independently. For image batches, the corresponding image is attached to that row's prompt. The app updates the preview table as results arrive and keeps the latest response in the `response` column.
+
+## Image Batch Inference
+
+Use **Select images** or drop a group of supported images into the Input panel. Each accepted image becomes one row, and the downloaded CSV has this shape:
+
+```csv
+filename,response
+photo-001.jpg,Model output for the first image
+photo-002.png,Model output for the second image
+```
+
+The Preview table adds an **Image preview** column with a thumbnail for visual cross-reference. Thumbnail URLs and image data are kept separately from row data, so they are never included in CSV or spreadsheet exports.
+
+Image batches support JPEG, PNG, WebP, and GIF files up to 20 MB each. They require a vision-capable model and either the `responses` or `chat/completions` endpoint. The legacy `completions` endpoint cannot carry image input. Because the standard `/v1/models` response does not consistently advertise vision capabilities, confirm that the selected model supports images; the app will display the provider's error if it does not.
 
 ## Environment
 

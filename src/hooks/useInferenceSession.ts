@@ -17,6 +17,7 @@ import type {
   CurrentActivity,
   EndpointType,
   InferenceConfig,
+  ImageAsset,
   ModelInfo,
   ProcessLog,
   ProcessingState,
@@ -33,6 +34,7 @@ type SpreadsheetBindings = {
   setSelectedColumns: Dispatch<SetStateAction<string[]>>;
   fileName: string;
   exportFormat: SpreadsheetFormat;
+  imageAssets: ImageAsset[];
   onFreshRunStart?: () => void;
 };
 
@@ -144,6 +146,7 @@ export function useInferenceSession({
   setSelectedColumns,
   fileName,
   exportFormat,
+  imageAssets,
   onFreshRunStart,
 }: SpreadsheetBindings): InferenceSession {
   const [config, setConfig] = useState<InferenceConfig>(createInitialConfig);
@@ -364,6 +367,7 @@ export function useInferenceSession({
       rowCount?: number,
     ) => {
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
+      const image = imageAssets[rowIndex];
       const rowLabel = rowCount
         ? `${rowIndex + 1}/${rowCount}`
         : `${rowIndex + 1}`;
@@ -409,6 +413,7 @@ export function useInferenceSession({
                     }));
                   },
                   signal,
+                  image,
                 );
               } catch (err) {
                 if (signal.aborted || !operationIsActive()) throw err;
@@ -425,6 +430,7 @@ export function useInferenceSession({
                 systemPrompt,
                 prompt,
                 signal,
+                image,
               );
             }
 
@@ -499,7 +505,7 @@ export function useInferenceSession({
         }
       }
     },
-    [addLog, config, promptTemplate, selectedColumns, setRows, systemPrompt],
+    [addLog, config, imageAssets, promptTemplate, selectedColumns, setRows, systemPrompt],
   );
 
   const clearResponses = useCallback(() => {
@@ -510,13 +516,18 @@ export function useInferenceSession({
 
   const validateBeforeRun = useCallback(() => {
     if (rows.length === 0)
-      return "Load a spreadsheet before starting processing.";
+      return "Load a spreadsheet or images before starting processing.";
     if (selectedColumns.length === 0) return "Select at least one input column.";
+    if (imageAssets.length > 0 && config.endpoint === "completions") {
+      return "Image inference requires the Responses or Chat Completions endpoint.";
+    }
     if (!config.baseUrl.trim()) return "Base URL is required.";
     if (!promptTemplate.trim()) return "Prompt template cannot be empty.";
     return "";
   }, [
     config.baseUrl,
+    config.endpoint,
+    imageAssets.length,
     promptTemplate,
     rows.length,
     selectedColumns.length,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { parseSpreadsheetFile } from "./lib/csv";
+import { parseImageFiles } from "./lib/images";
 import styles from "./App.module.css";
 import { AppFooter } from "./components/AppFooter";
 import { AppHeader } from "./components/AppHeader";
@@ -26,6 +27,7 @@ export default function App() {
     setSelectedColumns: spreadsheet.setSelectedColumns,
     fileName: spreadsheet.fileName,
     exportFormat: spreadsheet.exportFormat,
+    imageAssets: spreadsheet.imageAssets,
     onFreshRunStart: () => {
       shouldScrollPreviewRef.current = true;
     },
@@ -51,6 +53,7 @@ export default function App() {
         );
 
         spreadsheet.setFileName(file.name);
+        spreadsheet.setImageAssets([]);
         spreadsheet.setInputFormat(parsed.format);
         spreadsheet.setExportFormat(parsed.format);
         spreadsheet.setHeaders(nextHeaders);
@@ -106,6 +109,47 @@ export default function App() {
             ? error.message
             : "Unknown spreadsheet parse error.";
         inference.addLog(message, "error");
+      }
+    },
+    [inference, spreadsheet],
+  );
+
+  const handleSelectedImages = useCallback(
+    async (files: File[]) => {
+      inference.resetRunState(spreadsheet.rows.length);
+      inference.addLog(`Preparing ${files.length} image${files.length === 1 ? "" : "s"}.`, "info");
+
+      try {
+        const parsed = await parseImageFiles(files);
+        const nextRows = parsed.assets.map((asset) => ({
+          filename: asset.fileName,
+          response: "",
+        }));
+
+        spreadsheet.setFileName(
+          parsed.assets.length === 1
+            ? parsed.assets[0].fileName
+            : `${parsed.assets.length} images`,
+        );
+        spreadsheet.setInputFormat("csv");
+        spreadsheet.setExportFormat("csv");
+        spreadsheet.setHeaders(["filename", "response"]);
+        spreadsheet.setRows(nextRows);
+        spreadsheet.setSelectedColumns(["filename"]);
+        spreadsheet.setSpreadsheetWarnings(parsed.warnings);
+        spreadsheet.setImageAssets(parsed.assets);
+        inference.resetRunState(nextRows.length);
+
+        inference.addLog(
+          `Loaded ${parsed.assets.length} image${parsed.assets.length === 1 ? "" : "s"} for multimodal inference.`,
+          "success",
+        );
+        parsed.warnings.forEach((warning) => inference.addLog(warning, "warn"));
+      } catch (error) {
+        inference.addLog(
+          error instanceof Error ? error.message : "Unknown image loading error.",
+          "error",
+        );
       }
     },
     [inference, spreadsheet],
@@ -186,6 +230,8 @@ export default function App() {
               inference.processingState === "paused"
             }
             onFileSelected={handleParsedSpreadsheet}
+            onImagesSelected={handleSelectedImages}
+            imageCount={spreadsheet.imageAssets.length}
             onSelectAllColumns={spreadsheet.selectAllColumns}
             onClearSelectedColumns={spreadsheet.clearSelectedColumns}
             onToggleColumn={spreadsheet.toggleSelectedColumn}
@@ -245,6 +291,7 @@ export default function App() {
         refreshingRowIndex={inference.refreshingRowIndex}
         onRegenerateRow={inference.handleRegenerateRow}
         firstPreviewRowRef={firstPreviewRowRef}
+        imageAssets={spreadsheet.imageAssets}
       />
 
       <AppFooter />

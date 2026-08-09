@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InferenceConfig } from "../types";
-import { streamInfer } from "./llm";
+import { inferSingleRow, streamInfer } from "./llm";
 
 const config: InferenceConfig = {
   baseUrl: "http://127.0.0.1:1234",
@@ -53,5 +53,70 @@ describe("Responses API streaming", () => {
     expect(result.responseText).toBe("Hello");
     expect(result.bytesIn).toBeGreaterThan(0);
     expect(result.bytesOut).toBeGreaterThan(0);
+  });
+});
+
+describe("multimodal requests", () => {
+  const image = {
+    fileName: "example.png",
+    mimeType: "image/png",
+    dataUrl: "data:image/png;base64,aW1hZ2U=",
+  };
+
+  it("adds an input_image part to Responses API requests", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ output_text: "described" }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await inferSingleRow(config, "system", "describe", undefined, image);
+
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const body = JSON.parse(String(request.body)) as {
+      input: Array<{ role: string; content: Array<Record<string, unknown>> }>;
+    };
+    expect(body.input[1]?.content).toEqual([
+      { type: "input_text", text: "describe" },
+      { type: "input_image", image_url: image.dataUrl },
+    ]);
+  });
+
+  it("adds an image_url part to Chat Completions requests", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ choices: [{ message: { content: "described" } }] }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await inferSingleRow(
+      { ...config, endpoint: "chat/completions" },
+      "system",
+      "describe",
+      undefined,
+      image,
+    );
+
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const body = JSON.parse(String(request.body)) as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(body.messages[1]?.content).toEqual([
+      { type: "text", text: "describe" },
+      { type: "image_url", image_url: { url: image.dataUrl } },
+    ]);
+  });
+
+  it("rejects images for the legacy Completions endpoint", async () => {
+    await expect(
+      inferSingleRow(
+        { ...config, endpoint: "completions" },
+        "system",
+        "describe",
+        undefined,
+        image,
+      ),
+    ).rejects.toThrow("legacy Completions endpoint cannot accept images");
   });
 });

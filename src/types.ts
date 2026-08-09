@@ -2,6 +2,20 @@ export type EndpointType = "responses" | "chat/completions" | "completions";
 
 export type CsvRow = Record<string, string>;
 
+// Image bytes stay outside CsvRow so previews and exports cannot accidentally
+// serialize large data URLs. The array position associates an image with a row.
+export type ImageAsset = {
+  fileName: string;
+  mimeType: string;
+  dataUrl: string;
+  thumbnailUrl: string;
+};
+
+export type InferenceImage = Pick<
+  ImageAsset,
+  "fileName" | "mimeType" | "dataUrl"
+>;
+
 export type PromptPreset = {
   id: string;
   label: string;

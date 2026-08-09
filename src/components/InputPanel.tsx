@@ -11,6 +11,8 @@ type InputPanelProps = {
   responseColumnExists: boolean;
   disabled: boolean;
   onFileSelected: (file: File) => Promise<void> | void;
+  onImagesSelected: (files: File[]) => Promise<void> | void;
+  imageCount: number;
   onSelectAllColumns: () => void;
   onClearSelectedColumns: () => void;
   onToggleColumn: (column: string) => void;
@@ -25,6 +27,8 @@ export function InputPanel({
   responseColumnExists,
   disabled,
   onFileSelected,
+  onImagesSelected,
+  imageCount,
   onSelectAllColumns,
   onClearSelectedColumns,
   onToggleColumn,
@@ -42,9 +46,20 @@ export function InputPanel({
     event.preventDefault();
     setDragActive(false);
     if (disabled) return;
-    const file = event.dataTransfer.files?.[0];
-    if (!file) return;
-    await onFileSelected(file);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    if (files.some((file) => file.type.startsWith("image/"))) {
+      await onImagesSelected(files);
+      return;
+    }
+    await onFileSelected(files[0]);
+  };
+
+  const handleImageInput = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    if (files.length === 0 || disabled) return;
+    await onImagesSelected(files);
+    event.target.value = "";
   };
 
   return (
@@ -52,7 +67,11 @@ export function InputPanel({
       <div className="panel-header">
         <h2>Input</h2>
         <span className={`muted mono ${styles.muted}`}>
-          {fileName ? `${fileName} -> ${inputFormat.toUpperCase()}` : "No file loaded"}
+          {fileName
+            ? imageCount > 0
+              ? `${fileName} -> CSV`
+              : `${fileName} -> ${inputFormat.toUpperCase()}`
+            : "No file loaded"}
         </span>
       </div>
 
@@ -77,7 +96,7 @@ export function InputPanel({
       >
         <div className="dropzone-copy">
           <strong>
-            {disabled ? "Spreadsheet locked during this run" : "Drop spreadsheet here"}
+            {disabled ? "Input locked during this run" : "Drop a spreadsheet or images here"}
           </strong>
           <span>{disabled ? "Cancel the run before replacing it" : "or use the file picker"}</span>
         </div>
@@ -91,7 +110,24 @@ export function InputPanel({
           />
           Select spreadsheet
         </label>
+        <label className="button secondary">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+            onChange={handleImageInput}
+            disabled={disabled}
+            hidden
+          />
+          Select images
+        </label>
       </div>
+
+      {imageCount > 0 ? (
+        <div className={styles.noticeInfo}>
+          {imageCount} image{imageCount === 1 ? "" : "s"} loaded. Each image is sent with its row prompt; thumbnails are preview-only.
+        </div>
+      ) : null}
 
       {spreadsheetWarnings.length > 0 ? (
         <div className={styles.noticeWarn}>

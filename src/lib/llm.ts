@@ -1,6 +1,7 @@
 import type {
   EndpointType,
   InferenceConfig,
+  InferenceImage,
   ModelInfo,
   RowResult,
 } from "../types";
@@ -345,6 +346,7 @@ const buildRequestBody = (
   config: InferenceConfig,
   systemPrompt: string,
   prompt: string,
+  image?: InferenceImage,
 ): Record<string, unknown> => {
   if (config.endpoint === "responses") {
     const input: Array<Record<string, unknown>> = [];
@@ -356,9 +358,16 @@ const buildRequestBody = (
       });
     }
 
+    const userContent: Array<Record<string, unknown>> = [
+      { type: "input_text", text: prompt },
+    ];
+    if (image) {
+      userContent.push({ type: "input_image", image_url: image.dataUrl });
+    }
+
     input.push({
       role: "user",
-      content: [{ type: "input_text", text: prompt }],
+      content: userContent,
     });
 
     return {
@@ -379,7 +388,15 @@ const buildRequestBody = (
       messages.push({ role: "system", content: systemPrompt });
     }
 
-    messages.push({ role: "user", content: prompt });
+    messages.push({
+      role: "user",
+      content: image
+        ? [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: image.dataUrl } },
+          ]
+        : prompt,
+    });
 
     return {
       model: config.model,
@@ -387,6 +404,12 @@ const buildRequestBody = (
       temperature: config.temperature,
       max_tokens: config.maxOutputTokens,
     };
+  }
+
+  if (image) {
+    throw new Error(
+      "The legacy Completions endpoint cannot accept images. Choose Responses or Chat Completions.",
+    );
   }
 
   return {
@@ -436,6 +459,7 @@ export const inferSingleRow = async (
   systemPrompt: string,
   prompt: string,
   externalSignal?: AbortSignal,
+  image?: InferenceImage,
 ): Promise<RowResult> => {
   const { signal, dispose } = createRequestSignal(
     config.timeoutMs,
@@ -444,7 +468,7 @@ export const inferSingleRow = async (
   const url = `${withNoTrailingSlash(config.baseUrl)}/v1/${config.endpoint}`;
 
   try {
-    const bodyObj = buildRequestBody(config, systemPrompt, prompt);
+    const bodyObj = buildRequestBody(config, systemPrompt, prompt, image);
     const bodyStr = JSON.stringify(bodyObj);
     const bytesIn =
       typeof TextEncoder !== "undefined"
@@ -512,6 +536,7 @@ export const streamInfer = async (
   prompt: string,
   onDelta: (delta: string, full: string, raw?: Record<string, unknown>) => void,
   externalSignal?: AbortSignal,
+  image?: InferenceImage,
 ): Promise<RowResult> => {
   const url = `${withNoTrailingSlash(config.baseUrl)}/v1/${config.endpoint}`;
   const { signal, dispose } = createRequestSignal(
@@ -521,7 +546,7 @@ export const streamInfer = async (
 
   try {
     const body = JSON.stringify({
-      ...buildRequestBody(config, systemPrompt, prompt),
+      ...buildRequestBody(config, systemPrompt, prompt, image),
       stream: true,
     });
     const bytesIn = new TextEncoder().encode(body).length;

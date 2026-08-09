@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import type { CsvRow } from "../types";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import type { CsvRow, ImageAsset } from "../types";
 import type { SpreadsheetFormat } from "../lib/csv";
 
 export type SpreadsheetState = {
@@ -22,6 +22,8 @@ export type SpreadsheetState = {
   previewRows: CsvRow[];
   selectableColumns: string[];
   displayedHeaders: string[];
+  imageAssets: ImageAsset[];
+  setImageAssets: Dispatch<SetStateAction<ImageAsset[]>>;
   toggleSelectedColumn: (column: string) => void;
   selectAllColumns: () => void;
   clearSelectedColumns: () => void;
@@ -36,6 +38,15 @@ export function useSpreadsheetState(): SpreadsheetState {
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [displaySelectedOnly, setDisplaySelectedOnly] = useState<boolean>(true);
   const [spreadsheetWarnings, setSpreadsheetWarnings] = useState<string[]>([]);
+  const [imageAssets, setImageAssets] = useState<ImageAsset[]>([]);
+
+  useEffect(() => {
+    // Each replacement gets a cleanup closure for the previous batch, and the
+    // current batch is also released when the application unmounts.
+    return () => {
+      imageAssets.forEach((asset) => URL.revokeObjectURL(asset.thumbnailUrl));
+    };
+  }, [imageAssets]);
 
   const selectableColumns = useMemo(
     () => headers.filter((header) => header !== "response"),
@@ -95,6 +106,8 @@ export function useSpreadsheetState(): SpreadsheetState {
     previewRows,
     selectableColumns,
     displayedHeaders,
+    imageAssets,
+    setImageAssets,
     toggleSelectedColumn,
     selectAllColumns,
     clearSelectedColumns,
