@@ -33,6 +33,8 @@ export default function App() {
 
   const handleParsedSpreadsheet = useCallback(
     async (file: File) => {
+      // Loading a new data source invalidates any in-flight row callbacks before parsing starts.
+      inference.resetRunState(spreadsheet.rows.length);
       inference.addLog("Parsing spreadsheet file.", "info");
 
       try {
@@ -179,6 +181,10 @@ export default function App() {
             selectableColumns={spreadsheet.selectableColumns}
             spreadsheetWarnings={spreadsheet.spreadsheetWarnings}
             responseColumnExists={spreadsheet.headers.includes("response")}
+            disabled={
+              inference.processingState === "running" ||
+              inference.processingState === "paused"
+            }
             onFileSelected={handleParsedSpreadsheet}
             onSelectAllColumns={spreadsheet.selectAllColumns}
             onClearSelectedColumns={spreadsheet.clearSelectedColumns}

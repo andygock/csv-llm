@@ -65,7 +65,22 @@ const statsHelp = (
 export function StatsPanel({ tokenStats }: StatsPanelProps) {
   const summary = useMemo<TokenSummary>(() => {
     const usedRowsWithUsage = tokenStats.perRowTokens.length;
-    const usedRowsWithDurations = tokenStats.perRowDurations?.length ?? 0;
+    const durations = tokenStats.perRowDurations ?? [];
+    const usedRowsWithDurations = durations.length;
+    let minTokensPerRow = 0;
+    let maxTokensPerRow = 0;
+    let minDurationMs = 0;
+    let maxDurationMs = 0;
+
+    // Iteration avoids the argument-limit failures that spread can cause for large sheets.
+    tokenStats.perRowTokens.forEach((value, index) => {
+      if (index === 0 || value < minTokensPerRow) minTokensPerRow = value;
+      if (index === 0 || value > maxTokensPerRow) maxTokensPerRow = value;
+    });
+    durations.forEach((value, index) => {
+      if (index === 0 || value < minDurationMs) minDurationMs = value;
+      if (index === 0 || value > maxDurationMs) maxDurationMs = value;
+    });
 
     return {
       usedRowsWithUsage,
@@ -73,23 +88,15 @@ export function StatsPanel({ tokenStats }: StatsPanelProps) {
         usedRowsWithUsage > 0
           ? Math.round(tokenStats.totalTokens / usedRowsWithUsage)
           : 0,
-      minTokensPerRow:
-        usedRowsWithUsage > 0 ? Math.min(...tokenStats.perRowTokens) : 0,
-      maxTokensPerRow:
-        usedRowsWithUsage > 0 ? Math.max(...tokenStats.perRowTokens) : 0,
+      minTokensPerRow,
+      maxTokensPerRow,
       usedRowsWithDurations,
       avgDurationMs:
         usedRowsWithDurations > 0
           ? Math.round((tokenStats.totalDurationMs ?? 0) / usedRowsWithDurations)
           : 0,
-      minDurationMs:
-        usedRowsWithDurations > 0
-          ? Math.min(...(tokenStats.perRowDurations ?? []))
-          : 0,
-      maxDurationMs:
-        usedRowsWithDurations > 0
-          ? Math.max(...(tokenStats.perRowDurations ?? []))
-          : 0,
+      minDurationMs,
+      maxDurationMs,
     };
   }, [tokenStats]);
 

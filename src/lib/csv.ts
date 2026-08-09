@@ -1,5 +1,4 @@
 import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
 import type { BookType } from 'xlsx';
 import type { CsvRow } from '../types';
 
@@ -19,6 +18,8 @@ export type ExportedSpreadsheet = {
   extension: string;
   formatLabel: string;
 };
+
+type XlsxModule = typeof import('xlsx');
 
 export const spreadsheetFormatOptions: Array<{
   value: SpreadsheetFormat;
@@ -77,6 +78,30 @@ const sanitiseHeader = (value: string, index: number) => {
   return trimmed.length > 0 ? trimmed : `column_${index + 1}`;
 };
 
+export const makeUniqueHeaders = (values: unknown[]) => {
+  const used = new Set<string>();
+  const nextSuffix = new Map<string, number>();
+  const renamed: string[] = [];
+
+  const headers = values.map((value, index) => {
+    const base = sanitiseHeader(String(value ?? ''), index);
+    let candidate = base;
+    let suffix = nextSuffix.get(base) ?? 2;
+
+    while (used.has(candidate)) {
+      candidate = `${base}_${suffix}`;
+      suffix += 1;
+    }
+
+    nextSuffix.set(base, suffix);
+    used.add(candidate);
+    if (candidate !== base) renamed.push(`${base} -> ${candidate}`);
+    return candidate;
+  });
+
+  return { headers, renamed };
+};
+
 const getFileExtension = (fileName: string) => {
   const match = /\.([^.]+)$/.exec(fileName.toLowerCase());
   return match?.[1] ?? '';
@@ -105,16 +130,22 @@ const parseDelimitedFile = (
       complete: (results) => {
         const warnings: string[] = [];
         const originalHeaders = results.meta.fields ?? [];
-        const headers = originalHeaders.map(sanitiseHeader);
-        const duplicateHeaders = headers.filter((header, index) => headers.indexOf(header) !== index);
+        const { headers, renamed } = makeUniqueHeaders(originalHeaders);
 
         if (headers.length === 0) {
           reject(new Error('CSV file does not appear to contain headers.'));
           return;
         }
 
-        if (duplicateHeaders.length > 0) {
-          warnings.push(`Duplicate headers detected: ${Array.from(new Set(duplicateHeaders)).join(', ')}`);
+        if (renamed.length > 0) {
+          warnings.push(`Duplicate headers were renamed to preserve every column: ${renamed.join(', ')}`);
+        }
+
+        const papaRenamedHeaders = results.meta.renamedHeaders;
+        if (papaRenamedHeaders && Object.keys(papaRenamedHeaders).length > 0) {
+          warnings.push(
+            `Duplicate CSV headers were renamed to preserve every column: ${Object.keys(papaRenamedHeaders).join(', ')}`,
+          );
         }
 
         const rows: CsvRow[] = (results.data ?? []).map((rawRow) => {
@@ -149,6 +180,7 @@ const parseWorkbookFile = async (
   file: File,
   format: Exclude<SpreadsheetFormat, 'csv' | 'tsv'>,
 ): Promise<ParsedSpreadsheet> => {
+  const XLSX = await import('xlsx');
   const workbook = XLSX.read(await file.arrayBuffer(), {
     cellDates: true,
     type: 'array',
@@ -168,15 +200,14 @@ const parseWorkbookFile = async (
     raw: false,
   });
   const firstRow = data[0] ?? [];
-  const headers = firstRow.map((value, index) => sanitiseHeader(String(value ?? ''), index));
-  const duplicateHeaders = headers.filter((header, index) => headers.indexOf(header) !== index);
+  const { headers, renamed } = makeUniqueHeaders(firstRow);
 
   if (headers.length === 0) {
     throw new Error('Spreadsheet file does not appear to contain headers.');
   }
 
-  if (duplicateHeaders.length > 0) {
-    warnings.push(`Duplicate headers detected: ${Array.from(new Set(duplicateHeaders)).join(', ')}`);
+  if (renamed.length > 0) {
+    warnings.push(`Duplicate headers were renamed to preserve every column: ${renamed.join(', ')}`);
   }
 
   if (workbook.SheetNames.length > 1) {
@@ -222,9 +253,11 @@ const exportDelimited = (
     data: rows.map((row) => headers.map((header) => row[header] ?? '')),
   }, {
     delimiter: format === 'tsv' ? '\t' : ',',
+    // Prevent model-controlled values from becoming formulas when opened in a spreadsheet app.
+    escapeFormulae: true,
   });
 
-const createWorkbook = (headers: string[], rows: CsvRow[]) => {
+const createWorkbook = (XLSX: XlsxModule, headers: string[], rows: CsvRow[]) => {
   const worksheet = XLSX.utils.aoa_to_sheet([
     headers,
     ...rows.map((row) => headers.map((header) => row[header] ?? '')),
@@ -235,11 +268,11 @@ const createWorkbook = (headers: string[], rows: CsvRow[]) => {
   return workbook;
 };
 
-export const exportSpreadsheet = (
+export const exportSpreadsheet = async (
   headers: string[],
   rows: CsvRow[],
   format: SpreadsheetFormat,
-): ExportedSpreadsheet => {
+): Promise<ExportedSpreadsheet> => {
   const formatLabel = getSpreadsheetFormatLabel(format);
 
   if (format === 'csv' || format === 'tsv') {
@@ -251,7 +284,8 @@ export const exportSpreadsheet = (
     };
   }
 
-  const workbook = createWorkbook(headers, rows);
+  const XLSX = await import('xlsx');
+  const workbook = createWorkbook(XLSX, headers, rows);
   const data = XLSX.write(workbook, {
     bookType: workbookBookTypes[format],
     type: format === 'html' ? 'string' : 'array',

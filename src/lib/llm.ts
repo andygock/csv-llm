@@ -19,12 +19,28 @@ const makeHeaders = (apiKey: string) => {
   return headers;
 };
 
-const createTimeoutSignal = (timeoutMs: number) => {
+const createRequestSignal = (
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+) => {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  const abortFromExternalSignal = () => controller.abort();
+
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener("abort", abortFromExternalSignal, {
+      once: true,
+    });
+  }
+
   return {
     signal: controller.signal,
-    dispose: () => window.clearTimeout(timeoutId),
+    dispose: () => {
+      globalThis.clearTimeout(timeoutId);
+      externalSignal?.removeEventListener("abort", abortFromExternalSignal);
+    },
   };
 };
 
@@ -390,8 +406,9 @@ export const fetchModels = async (
   baseUrl: string,
   apiKey: string,
   timeoutMs: number,
+  externalSignal?: AbortSignal,
 ): Promise<ModelInfo[]> => {
-  const { signal, dispose } = createTimeoutSignal(timeoutMs);
+  const { signal, dispose } = createRequestSignal(timeoutMs, externalSignal);
 
   try {
     const response = await fetch(`${withNoTrailingSlash(baseUrl)}/v1/models`, {
@@ -418,8 +435,12 @@ export const inferSingleRow = async (
   config: InferenceConfig,
   systemPrompt: string,
   prompt: string,
+  externalSignal?: AbortSignal,
 ): Promise<RowResult> => {
-  const { signal, dispose } = createTimeoutSignal(config.timeoutMs);
+  const { signal, dispose } = createRequestSignal(
+    config.timeoutMs,
+    externalSignal,
+  );
   const url = `${withNoTrailingSlash(config.baseUrl)}/v1/${config.endpoint}`;
 
   try {
@@ -482,40 +503,33 @@ export const inferSingleRow = async (
   }
 };
 
-// Streaming helper: perform a POST that returns `text/event-stream` and parse
-// SSE "data: JSON" frames. Calls `onDelta` for incremental text deltas and
-// `onComplete` when finished. Accepts an optional external AbortSignal.
+// Perform a Responses API streaming request and accumulate delta events into a
+// complete RowResult. The callback is intentionally limited to live display;
+// callers should persist only the returned, validated final result.
 export const streamInfer = async (
   config: InferenceConfig,
   systemPrompt: string,
   prompt: string,
   onDelta: (delta: string, full: string, raw?: Record<string, unknown>) => void,
-  onComplete: (full: string, raw?: Record<string, unknown>) => void,
-  onError?: (err: Error) => void,
   externalSignal?: AbortSignal,
-): Promise<void> => {
+): Promise<RowResult> => {
   const url = `${withNoTrailingSlash(config.baseUrl)}/v1/${config.endpoint}`;
-
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(
-    () => controller.abort(),
+  const { signal, dispose } = createRequestSignal(
     config.timeoutMs,
+    externalSignal,
   );
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort();
-    else externalSignal.addEventListener("abort", () => controller.abort());
-  }
 
   try {
     const body = JSON.stringify({
       ...buildRequestBody(config, systemPrompt, prompt),
       stream: true,
     });
+    const bytesIn = new TextEncoder().encode(body).length;
     const response = await fetch(url, {
       method: "POST",
       headers: makeHeaders(config.apiKey),
       body,
-      signal: controller.signal,
+      signal,
     });
 
     if (!response.ok) {
@@ -532,50 +546,51 @@ export const streamInfer = async (
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let lastFull = "";
     let accumulated = "";
+    let bytesOut = 0;
     let lastCompletedPayload: Record<string, unknown> | undefined;
-    let finished = false;
 
     const flushLine = (line: string) => {
       if (!line.startsWith("data:")) return;
       const payload = line.slice(5).trim();
       if (!payload) return;
-      if (payload === "[DONE]") {
-        if (!finished) {
-          finished = true;
-          onComplete(accumulated, lastCompletedPayload);
-        }
-        return;
-      }
+      if (payload === "[DONE]") return;
 
       try {
         const parsed = JSON.parse(payload) as Record<string, unknown>;
-        const responsePayload = unwrapResponsesPayload(parsed);
-        const parts = readTextSegments(parsed);
-        const full = parts.join("");
         if (
           parsed.type === "response.completed" ||
           parsed.type === "response.done"
         ) {
-          lastCompletedPayload = responsePayload;
+          lastCompletedPayload = unwrapResponsesPayload(parsed);
+          return;
         }
-        if (!full) return;
-        let delta = full;
-        if (lastFull && full.startsWith(lastFull)) {
-          delta = full.slice(lastFull.length);
+
+        // Official Responses API delta events contain only the new fragment.
+        // Some compatible servers omit the event type but still return delta.
+        const delta =
+          typeof parsed.delta === "string"
+            ? parsed.delta
+            : typeof parsed.output_text === "string"
+              ? parsed.output_text
+              : "";
+        if (!delta) return;
+
+        if (typeof parsed.output_text === "string") {
+          accumulated = delta;
+        } else {
+          accumulated += delta;
         }
-        lastFull = full;
-        accumulated = full;
         onDelta(delta, accumulated, parsed);
-      } catch (err) {
-        // ignore non-json frames
+      } catch {
+        // Ignore comments and non-JSON compatibility frames.
       }
     };
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      bytesOut += value.byteLength;
       buffer += decoder.decode(value, { stream: true });
       const parts = buffer.split(/\r?\n/);
       buffer = parts.pop() ?? "";
@@ -586,17 +601,32 @@ export const streamInfer = async (
       }
     }
 
+    buffer += decoder.decode();
+
     if (buffer.trim()) {
       buffer.split(/\r?\n/).forEach((ln) => flushLine(ln.trim()));
     }
 
-    if (!finished) {
-      onComplete(accumulated, lastCompletedPayload);
+    const completedResult = lastCompletedPayload
+      ? extractFromResponsesApi(lastCompletedPayload)
+      : undefined;
+    const responseText = completedResult?.responseText || accumulated;
+
+    if (!responseText.trim()) {
+      throw new Error(
+        "Streaming completed but no response text could be extracted.",
+      );
     }
-  } catch (err) {
-    if (onError && err instanceof Error) onError(err);
-    else if (err instanceof Error) throw err;
+
+    return {
+      responseText,
+      thinkingText: completedResult?.thinkingText ?? "",
+      raw: completedResult?.raw ?? lastCompletedPayload ?? {},
+      tokens: completedResult?.tokens,
+      bytesIn,
+      bytesOut,
+    };
   } finally {
-    window.clearTimeout(timeoutId);
+    dispose();
   }
 };

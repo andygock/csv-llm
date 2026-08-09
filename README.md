@@ -8,22 +8,23 @@ It loads a spreadsheet, lets you choose which columns to send, builds a prompt f
 
 - Drag and drop or browse to load spreadsheets
 - Read CSV, TSV, XLSX, XLS, XLSM, XLSB, ODS, and HTML table files
-- Preview all loaded rows in a compact table
+- Preview all loaded rows in a paginated table
 - Select which columns are sent to the model
 - Reusable system prompt presets, plus optional install-specific custom presets
 - Prompt templates with useful row placeholders
-- Save and reload the entire inference session, including config, prompts, preset choices, and selected input columns, as a versioned JSON bundle
+- Save and reload the non-secret inference session, including config, prompts, preset choices, and selected input columns, as a versioned JSON bundle
 - Drag and drop that JSON bundle onto either prompt editor to restore the full session at once
 - Automatic preset-driven column selection when presets define exact header matches
 - Fetch and choose models from the configured `/v1/models` endpoint
 - Configure base URL, endpoint, API key, timeout, temperature, max output tokens, retries, reasoning effort, and row limits
 - Run rows one by one with streaming support for the Responses API
 - Capture live prompt text, reasoning/thinking text, final response text, and per-row log history
-- Pause, resume, cancel, or stop the run on the first row error
+- Pause, resume, abort the active request, cancel, or stop the run on the first row error
 - Track token usage, byte counts, and row timing when the endpoint returns usage data
-- Edit the `response` column in the preview before exporting
+- Review the generated `response` column in the preview before exporting
 - Clear generated output and rerun from scratch
 - Export the spreadsheet with the `response` column preserved in CSV, TSV, XLSX, XLS, XLSM, XLSB, ODS, or HTML format
+- Escape formula-like values in CSV and TSV exports to reduce spreadsheet formula injection risk
 - Load defaults from Vite environment variables or the in-app `Use env` button
 
 ## How It Works
@@ -45,7 +46,6 @@ Copy `.env.example` to `.env.local` and adjust the values as needed.
 VITE_LLM_BASE_URL=http://127.0.0.1:1234
 VITE_LLM_ENDPOINT=completions
 VITE_LLM_MODEL=
-VITE_LLM_API_KEY=
 VITE_LLM_TIMEOUT_MS=120000
 ```
 
@@ -54,6 +54,14 @@ Notes:
 - The app can talk to `responses`, `chat/completions`, or `completions`.
 - The default base URL is `http://127.0.0.1:1234`.
 - If no model is set, you can refresh models from the UI and pick one from the returned list.
+- Model discovery is manual so editing a URL or API key never sends partial configuration automatically.
+- The browser connects directly to the configured endpoint, which must allow requests from the app's origin through its CORS policy.
+
+### API key security
+
+Vite exposes every `VITE_*` value to browser code, so API keys are deliberately not supported through Vite environment variables. Enter a local development key at runtime in the UI. For remote deployments, keep provider credentials in a server-side proxy or worker secret instead.
+
+Local `.env` files are ignored by git, but their values are still present in the client bundle. API keys entered in the UI are kept only in the current page state. Saved session bundles exclude the API key, and loading a session clears any key associated with the previous endpoint.
 
 ## Run
 
@@ -129,7 +137,7 @@ The prompt template supports these tokens:
 
 The Inference panel includes `Save session` and `Load session` actions for the current inference state.
 
-- `Save session` writes the current inference config, system prompt, prompt template, preset selections, and selected input columns to a versioned JSON file.
+- `Save session` writes the current non-secret inference config, system prompt, prompt template, preset selections, and selected input columns to a versioned JSON file. It never writes the API key.
 - `Load session` restores the saved inference state.
 - Dropping the JSON file onto either the system prompt or prompt template editor loads the full session together.
 
@@ -140,5 +148,7 @@ The loader accepts older prompt-only exports that still contain `systemPrompt` a
 - Processing is strictly one row at a time.
 - The app reuses an existing `response` column if the input spreadsheet already has one.
 - Streaming is attempted first for the Responses API and falls back to a synchronous request if streaming fails.
+- Cancelling a run aborts the current network request and prevents stale callbacks from modifying a subsequently loaded spreadsheet.
 - Reasoning/thinking output is displayed when the endpoint returns it, but only the final answer is written to the spreadsheet.
-- Preview mode shows the full loaded sheet, and export preserves the same rows on download.
+- Preview mode paginates the full loaded sheet in groups of 100 rows, and export includes every loaded row.
+- Import and export operate on tabular cell values. Workbook formulas, macros, formatting, metadata, and additional worksheets are not preserved; exported workbook formats contain one new `Processed` worksheet.

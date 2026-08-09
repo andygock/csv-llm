@@ -9,6 +9,7 @@ type InputPanelProps = {
   selectableColumns: string[];
   spreadsheetWarnings: string[];
   responseColumnExists: boolean;
+  disabled: boolean;
   onFileSelected: (file: File) => Promise<void> | void;
   onSelectAllColumns: () => void;
   onClearSelectedColumns: () => void;
@@ -22,6 +23,7 @@ export function InputPanel({
   selectableColumns,
   spreadsheetWarnings,
   responseColumnExists,
+  disabled,
   onFileSelected,
   onSelectAllColumns,
   onClearSelectedColumns,
@@ -31,7 +33,7 @@ export function InputPanel({
 
   const handleFileInput = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file || disabled) return;
     await onFileSelected(file);
     event.target.value = "";
   };
@@ -39,6 +41,7 @@ export function InputPanel({
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragActive(false);
+    if (disabled) return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
     await onFileSelected(file);
@@ -54,13 +57,16 @@ export function InputPanel({
       </div>
 
       <div
-        className={`${styles.dropzone} ${dragActive ? "active" : ""}`}
+        className={`${styles.dropzone} ${dragActive ? "active" : ""} ${disabled ? styles.dropzoneDisabled : ""}`}
+        aria-disabled={disabled}
         onDragEnter={(event) => {
           event.preventDefault();
+          if (disabled) return;
           setDragActive(true);
         }}
         onDragOver={(event) => {
           event.preventDefault();
+          if (disabled) return;
           setDragActive(true);
         }}
         onDragLeave={(event) => {
@@ -70,14 +76,17 @@ export function InputPanel({
         onDrop={handleDrop}
       >
         <div className="dropzone-copy">
-          <strong>Drop spreadsheet here</strong>
-          <span>or use the file picker</span>
+          <strong>
+            {disabled ? "Spreadsheet locked during this run" : "Drop spreadsheet here"}
+          </strong>
+          <span>{disabled ? "Cancel the run before replacing it" : "or use the file picker"}</span>
         </div>
         <label className="button secondary">
           <input
             type="file"
             accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.html,.htm,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet"
             onChange={handleFileInput}
+            disabled={disabled}
             hidden
           />
           Select spreadsheet

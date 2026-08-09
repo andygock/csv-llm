@@ -1,15 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   exportSpreadsheet,
   stripSpreadsheetExtension,
   type SpreadsheetFormat,
 } from "../lib/csv";
-import {
-  extractFromResponsesApi,
-  fetchModels,
-  inferSingleRow,
-  streamInfer,
-} from "../lib/llm";
+import { fetchModels, inferSingleRow, streamInfer } from "../lib/llm";
 import { renderPromptTemplate } from "../lib/template";
 import {
   DEFAULT_SYSTEM_PROMPT,
@@ -98,7 +93,6 @@ const ENV_DEFAULTS = {
     (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) ||
     "responses",
   model: import.meta.env.VITE_LLM_MODEL || "",
-  apiKey: import.meta.env.VITE_LLM_API_KEY || "",
   timeoutMs: Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
 };
 
@@ -109,7 +103,8 @@ const DEFAULT_RUN_ROW_LIMIT = 10;
 
 const createInitialConfig = (): InferenceConfig => ({
   baseUrl: ENV_DEFAULTS.baseUrl,
-  apiKey: ENV_DEFAULTS.apiKey,
+  // Secrets are entered at runtime and never sourced from Vite's public env.
+  apiKey: "",
   endpoint: ENV_DEFAULTS.endpoint,
   model: ENV_DEFAULTS.model,
   timeoutMs: Number.isFinite(ENV_DEFAULTS.timeoutMs)
@@ -207,6 +202,9 @@ export function useInferenceSession({
   const shouldPauseRef = useRef(false);
   const shouldCancelRef = useRef(false);
   const runningRef = useRef(false);
+  const operationIdRef = useRef(0);
+  const activeRequestRef = useRef<AbortController | null>(null);
+  const modelRequestRef = useRef<AbortController | null>(null);
 
   const addLog = useCallback(
     (message: string, level: ProcessLog["level"] = "info") => {
@@ -226,15 +224,6 @@ export function useInferenceSession({
     [systemPresetId],
   );
 
-  const resetProcessingState = useCallback(() => {
-    shouldPauseRef.current = false;
-    shouldCancelRef.current = false;
-    runningRef.current = false;
-    setProcessingState("idle");
-    setStats((current) => ({ ...current, currentRowIndex: null }));
-    setActivity((current) => ({ ...current, rowIndex: null }));
-  }, []);
-
   const toggleTheme = useCallback(() => {
     setTheme((current) => (current === "dark" ? "light" : "dark"));
   }, []);
@@ -245,7 +234,6 @@ export function useInferenceSession({
       baseUrl: ENV_DEFAULTS.baseUrl,
       endpoint: ENV_DEFAULTS.endpoint,
       model: ENV_DEFAULTS.model,
-      apiKey: ENV_DEFAULTS.apiKey,
       timeoutMs: ENV_DEFAULTS.timeoutMs,
     }));
     addLog(
@@ -255,6 +243,9 @@ export function useInferenceSession({
   }, [addLog]);
 
   const refreshModels = useCallback(async () => {
+    modelRequestRef.current?.abort();
+    const requestController = new AbortController();
+    modelRequestRef.current = requestController;
     setModelsLoading(true);
     setModelsError("");
 
@@ -263,7 +254,9 @@ export function useInferenceSession({
         config.baseUrl,
         config.apiKey,
         config.timeoutMs,
+        requestController.signal,
       );
+      if (modelRequestRef.current !== requestController) return;
       setModels(foundModels);
       setConfig((current) => {
         if (current.model || !foundModels[0]?.id) return current;
@@ -274,18 +267,18 @@ export function useInferenceSession({
         "success",
       );
     } catch (error) {
+      if (requestController.signal.aborted) return;
       const message =
         error instanceof Error ? error.message : "Unknown model fetch error.";
       setModelsError(message);
       addLog(message, "error");
     } finally {
-      setModelsLoading(false);
+      if (modelRequestRef.current === requestController) {
+        modelRequestRef.current = null;
+        setModelsLoading(false);
+      }
     }
   }, [addLog, config.apiKey, config.baseUrl, config.timeoutMs]);
-
-  useEffect(() => {
-    void refreshModels();
-  }, [refreshModels]);
 
   const applyPresetColumnHeadingSelectors = useCallback(
     (preset: PromptPreset, availableColumns: string[]) => {
@@ -330,6 +323,10 @@ export function useInferenceSession({
   );
 
   const resetRunState = useCallback((totalRows = 0) => {
+    // Invalidate every async callback before replacing spreadsheet state.
+    operationIdRef.current += 1;
+    activeRequestRef.current?.abort();
+    activeRequestRef.current = null;
     shouldPauseRef.current = false;
     shouldCancelRef.current = false;
     runningRef.current = false;
@@ -359,12 +356,23 @@ export function useInferenceSession({
   }, []);
 
   const inferRowResponse = useCallback(
-    async (rowIndex: number, row: CsvRow, rowCount?: number) => {
+    async (
+      rowIndex: number,
+      row: CsvRow,
+      operationId: number,
+      signal: AbortSignal,
+      rowCount?: number,
+    ) => {
       const prompt = renderPromptTemplate(promptTemplate, row, selectedColumns);
       const rowLabel = rowCount
         ? `${rowIndex + 1}/${rowCount}`
         : `${rowIndex + 1}`;
       const originalResponse = row.response ?? "";
+      const operationIsActive = () => operationIdRef.current === operationId;
+
+      if (!operationIsActive() || signal.aborted) {
+        throw new DOMException("Operation cancelled.", "AbortError");
+      }
 
       setGlobalError("");
       setRefreshingRowIndex(rowIndex);
@@ -387,70 +395,23 @@ export function useInferenceSession({
 
             if (config.endpoint === "responses" && attempt === 0) {
               try {
-                let lastParsed: RowResult | null = null;
-                let lastFull = "";
-
-                await new Promise<void>((resolve, reject) => {
-                  const onDelta = (
-                    _delta: string,
-                    full: string,
-                    raw?: Record<string, unknown>,
-                  ) => {
-                    lastFull = full;
-                    if (raw) {
-                      lastParsed = extractFromResponsesApi(raw);
-                    }
-
+                result = await streamInfer(
+                  config,
+                  systemPrompt,
+                  prompt,
+                  (_delta, full) => {
+                    if (!operationIsActive()) return;
+                    // Keep partial output out of the full spreadsheet array so
+                    // streaming work remains independent of spreadsheet size.
                     setActivity((current) => ({
                       ...current,
                       response: full,
-                      thinking: lastParsed
-                        ? lastParsed.thinkingText
-                        : current.thinking,
                     }));
-
-                    setRows((current) =>
-                      current.map((currentRow, index) =>
-                        index === rowIndex
-                          ? { ...currentRow, response: full }
-                          : currentRow,
-                      ),
-                    );
-                  };
-
-                  const onComplete = (
-                    _full: string,
-                    raw?: Record<string, unknown>,
-                  ) => {
-                    if (raw) {
-                      lastParsed = extractFromResponsesApi(raw);
-                    }
-                    resolve();
-                  };
-
-                  const onError = (err: Error) => {
-                    reject(err);
-                  };
-
-                  void streamInfer(
-                    config,
-                    systemPrompt,
-                    prompt,
-                    onDelta,
-                    onComplete,
-                    onError,
-                  );
-                });
-
-                const lastParsedResult = lastParsed as RowResult | null;
-                const finalText = lastFull || (row.response ?? "");
-                result = {
-                  responseText: finalText,
-                  thinkingText: lastParsedResult?.thinkingText ?? "",
-                  raw: lastParsedResult?.raw ?? {},
-                  tokens: lastParsedResult?.tokens,
-                } as RowResult;
+                  },
+                  signal,
+                );
               } catch (err) {
+                if (signal.aborted || !operationIsActive()) throw err;
                 addLog(
                   `Row ${rowLabel}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
                   "warn",
@@ -459,7 +420,16 @@ export function useInferenceSession({
             }
 
             if (!result) {
-              result = await inferSingleRow(config, systemPrompt, prompt);
+              result = await inferSingleRow(
+                config,
+                systemPrompt,
+                prompt,
+                signal,
+              );
+            }
+
+            if (!operationIsActive() || signal.aborted) {
+              throw new DOMException("Operation cancelled.", "AbortError");
             }
 
             setRows((current) =>
@@ -485,6 +455,7 @@ export function useInferenceSession({
             addLog(`Row ${rowLabel}: success.`, "success");
             return result;
           } catch (error) {
+            if (signal.aborted || !operationIsActive()) throw error;
             lastError =
               error instanceof Error ? error.message : "Unknown inference error.";
             setActivity({
@@ -506,20 +477,26 @@ export function useInferenceSession({
         }
 
         // If every attempt fails, restore the previous visible value for targeted refreshes.
-        setRows((current) =>
-          current.map((currentRow, index) =>
-            index === rowIndex
-              ? {
-                  ...currentRow,
-                  response: originalResponse,
-                }
-              : currentRow,
-          ),
-        );
+        if (operationIsActive()) {
+          setRows((current) =>
+            current.map((currentRow, index) =>
+              index === rowIndex
+                ? {
+                    ...currentRow,
+                    response: originalResponse,
+                  }
+                : currentRow,
+            ),
+          );
+        }
 
         throw new Error(lastError || "Unknown inference error.");
       } finally {
-        setRefreshingRowIndex((current) => (current === rowIndex ? null : current));
+        if (operationIsActive()) {
+          setRefreshingRowIndex((current) =>
+            current === rowIndex ? null : current,
+          );
+        }
       }
     },
     [addLog, config, promptTemplate, selectedColumns, setRows, systemPrompt],
@@ -528,8 +505,8 @@ export function useInferenceSession({
   const clearResponses = useCallback(() => {
     setRows((current) => current.map((row) => ({ ...row, response: "" })));
     setLogs([]);
-    resetRunState();
-  }, [resetRunState, setRows]);
+    resetRunState(rows.length);
+  }, [resetRunState, rows.length, setRows]);
 
   const validateBeforeRun = useCallback(() => {
     if (rows.length === 0)
@@ -556,11 +533,15 @@ export function useInferenceSession({
         return;
       }
 
+      if (runningRef.current) return;
+
       const rowsToProcess = config.limitRows
         ? Math.min(runRows.length, Math.max(1, Math.floor(config.rowLimit)))
         : runRows.length;
       shouldPauseRef.current = false;
       shouldCancelRef.current = false;
+      const operationId = operationIdRef.current + 1;
+      operationIdRef.current = operationId;
       runningRef.current = true;
       setGlobalError("");
       setProcessingState("running");
@@ -577,6 +558,7 @@ export function useInferenceSession({
       let failed = 0;
 
       for (let rowIndex = 0; rowIndex < rowsToProcess; rowIndex += 1) {
+        if (operationIdRef.current !== operationId) return;
         if (shouldCancelRef.current) {
           runningRef.current = false;
           setProcessingState("cancelled");
@@ -626,9 +608,18 @@ export function useInferenceSession({
         setProcessingState("running");
         const row = runRows[rowIndex];
         setStats((current) => ({ ...current, currentRowIndex: rowIndex }));
+        const requestController = new AbortController();
+        activeRequestRef.current = requestController;
 
         try {
-          const result = await inferRowResponse(rowIndex, row, rowsToProcess);
+          const result = await inferRowResponse(
+            rowIndex,
+            row,
+            operationId,
+            requestController.signal,
+            rowsToProcess,
+          );
+          if (operationIdRef.current !== operationId) return;
           processed += 1;
           success += 1;
           setStats((current) => ({
@@ -691,6 +682,12 @@ export function useInferenceSession({
             // ignore aggregation errors
           }
         } catch (error) {
+          if (
+            operationIdRef.current !== operationId ||
+            requestController.signal.aborted
+          ) {
+            return;
+          }
           const lastError =
             error instanceof Error ? error.message : "Unknown inference error.";
 
@@ -713,9 +710,14 @@ export function useInferenceSession({
             setGlobalError(lastError);
             return;
           }
+        } finally {
+          if (activeRequestRef.current === requestController) {
+            activeRequestRef.current = null;
+          }
         }
       }
 
+      if (operationIdRef.current !== operationId) return;
       runningRef.current = false;
       setProcessingState("completed");
       setStats((current) => ({
@@ -738,11 +740,18 @@ export function useInferenceSession({
   );
 
   const handleStart = useCallback(async () => {
-    if (processingState === "running") return;
+    if (runningRef.current || processingState === "running") return;
     if (processingState === "paused") {
       shouldPauseRef.current = false;
       setProcessingState("running");
       addLog("Resumed processing.", "info");
+      return;
+    }
+
+    const validationError = validateBeforeRun();
+    if (validationError) {
+      setGlobalError(validationError);
+      addLog(validationError, "error");
       return;
     }
 
@@ -774,11 +783,23 @@ export function useInferenceSession({
     );
     onFreshRunStart?.();
     await processRows(clearedRows);
-  }, [addLog, onFreshRunStart, processRows, processingState, rows, setRows]);
+  }, [
+    addLog,
+    onFreshRunStart,
+    processRows,
+    processingState,
+    rows,
+    setRows,
+    validateBeforeRun,
+  ]);
 
   const handleRegenerateRow = useCallback(
     async (rowIndex: number) => {
-      if (processingState === "running" || processingState === "paused") {
+      if (
+        processingState === "running" ||
+        processingState === "paused" ||
+        refreshingRowIndex !== null
+      ) {
         addLog(
           "Finish the current run before regenerating a single row.",
           "warn",
@@ -788,17 +809,32 @@ export function useInferenceSession({
 
       const row = rows[rowIndex];
       if (!row) return;
+      const operationId = operationIdRef.current + 1;
+      operationIdRef.current = operationId;
+      activeRequestRef.current?.abort();
+      const requestController = new AbortController();
+      activeRequestRef.current = requestController;
 
       try {
-        await inferRowResponse(rowIndex, row);
+        await inferRowResponse(
+          rowIndex,
+          row,
+          operationId,
+          requestController.signal,
+        );
       } catch (error) {
+        if (requestController.signal.aborted) return;
         const message =
           error instanceof Error ? error.message : "Unknown inference error.";
         addLog(`Row ${rowIndex + 1}: failed. ${message}`, "error");
         setGlobalError(message);
+      } finally {
+        if (activeRequestRef.current === requestController) {
+          activeRequestRef.current = null;
+        }
       }
     },
-    [addLog, inferRowResponse, processingState, rows],
+    [addLog, inferRowResponse, processingState, refreshingRowIndex, rows],
   );
 
   const handlePause = useCallback(() => {
@@ -809,17 +845,29 @@ export function useInferenceSession({
 
   const handleCancel = useCallback(() => {
     if (processingState !== "running" && processingState !== "paused") return;
+    operationIdRef.current += 1;
+    activeRequestRef.current?.abort();
+    activeRequestRef.current = null;
     shouldCancelRef.current = true;
     shouldPauseRef.current = false;
+    runningRef.current = false;
+    setProcessingState("cancelled");
+    setStats((current) => ({ ...current, currentRowIndex: null }));
+    setActivity((current) => ({
+      ...current,
+      rowIndex: null,
+      error: "Cancelled by user.",
+    }));
+    setRefreshingRowIndex(null);
     addLog(
-      "Cancel requested. Current row will stop at the next safe checkpoint.",
+      "Processing cancelled and the active request was aborted.",
       "warn",
     );
   }, [addLog, processingState]);
 
-  const downloadOutput = useCallback(() => {
+  const downloadOutput = useCallback(async () => {
     if (rows.length === 0 || headers.length === 0) return;
-    const exported = exportSpreadsheet(headers, rows, exportFormat);
+    const exported = await exportSpreadsheet(headers, rows, exportFormat);
     const blob = new Blob([exported.data], { type: exported.mimeType });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

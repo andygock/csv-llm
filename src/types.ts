@@ -17,7 +17,8 @@ export type PromptSessionBundle = {
     version: string;
   };
   createdAt: string;
-  config: InferenceConfig;
+  // API credentials are deliberately excluded from portable session files.
+  config: SavedInferenceConfig;
   systemPrompt: string;
   promptTemplate: string;
   systemPresetId: string;
@@ -26,7 +27,7 @@ export type PromptSessionBundle = {
 };
 
 export type PromptSessionImportResult = {
-  config?: InferenceConfig;
+  config?: SavedInferenceConfig;
   systemPrompt: string;
   promptTemplate: string;
   systemPresetId?: string;
@@ -117,6 +118,8 @@ export type InferenceConfig = {
   limitRows: boolean;
   rowLimit: number;
 };
+
+export type SavedInferenceConfig = Omit<InferenceConfig, "apiKey">;
 
 export type ProcessingStats = {
   processed: number;

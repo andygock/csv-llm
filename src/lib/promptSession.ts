@@ -4,10 +4,11 @@ import type {
   PromptSessionBundle,
   PromptSessionImportError,
   PromptSessionImportResult,
+  SavedInferenceConfig,
 } from "../types";
 
 const PROMPT_BUNDLE_SCHEMA = "csv-llm/inference-session" as const;
-const PROMPT_BUNDLE_SCHEMA_VERSION = 2;
+const PROMPT_BUNDLE_SCHEMA_VERSION = 3;
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -69,9 +70,8 @@ const parseJsonSafely = (text: string): UnknownRecord | PromptSessionImportError
   }
 };
 
-const requiredConfigKeys: Array<keyof InferenceConfig> = [
+const requiredConfigKeys: Array<keyof SavedInferenceConfig> = [
   "baseUrl",
-  "apiKey",
   "endpoint",
   "model",
   "timeoutMs",
@@ -86,7 +86,11 @@ const requiredConfigKeys: Array<keyof InferenceConfig> = [
 
 const validateInferenceConfig = (
   value: unknown,
-): { config?: InferenceConfig; warnings: string[]; error?: PromptSessionImportError } => {
+): {
+  config?: SavedInferenceConfig;
+  warnings: string[];
+  error?: PromptSessionImportError;
+} => {
   if (!isRecord(value)) {
     return {
       warnings: [],
@@ -110,7 +114,6 @@ const validateInferenceConfig = (
   }
 
   const baseUrl = coerceString(value.baseUrl);
-  const apiKey = coerceString(value.apiKey);
   const endpoint = coerceString(value.endpoint);
   const model = coerceString(value.model);
   const timeoutMs = isFiniteNumber(value.timeoutMs) ? value.timeoutMs : null;
@@ -128,7 +131,6 @@ const validateInferenceConfig = (
 
   const invalidFields = [
     ["baseUrl", baseUrl],
-    ["apiKey", apiKey],
     ["endpoint", endpoint],
     ["model", model],
     ["timeoutMs", timeoutMs],
@@ -152,6 +154,20 @@ const validateInferenceConfig = (
   }
 
   if (
+    endpoint !== "responses" &&
+    endpoint !== "chat/completions" &&
+    endpoint !== "completions"
+  ) {
+    return {
+      warnings,
+      error: buildDetailedError("The inference endpoint is not recognized.", [
+        `Received: ${endpoint}.`,
+        "Use one of: responses, chat/completions, completions.",
+      ]),
+    };
+  }
+
+  if (
     reasoningEffort !== "off" &&
     reasoningEffort !== "none" &&
     reasoningEffort !== "minimal" &&
@@ -170,8 +186,50 @@ const validateInferenceConfig = (
     };
   }
 
+
+  const numericErrors: string[] = [];
+  if (!Number.isInteger(timeoutMs) || (timeoutMs as number) < 1_000 || (timeoutMs as number) > 3_600_000) {
+    numericErrors.push("timeoutMs must be an integer from 1000 to 3600000");
+  }
+  if ((temperature as number) < 0 || (temperature as number) > 2) {
+    numericErrors.push("temperature must be between 0 and 2");
+  }
+  if (!Number.isInteger(maxOutputTokens) || (maxOutputTokens as number) < 1 || (maxOutputTokens as number) > 1_000_000) {
+    numericErrors.push("maxOutputTokens must be an integer from 1 to 1000000");
+  }
+  if (!Number.isInteger(maxRetries) || (maxRetries as number) < 0 || (maxRetries as number) > 10) {
+    numericErrors.push("maxRetries must be an integer from 0 to 10");
+  }
+  if (!Number.isInteger(rowLimit) || (rowLimit as number) < 1 || (rowLimit as number) > 1_000_000) {
+    numericErrors.push("rowLimit must be an integer from 1 to 1000000");
+  }
+
+  try {
+    const parsedUrl = new URL(baseUrl as string);
+    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      numericErrors.push("baseUrl must use the http or https protocol");
+    }
+  } catch {
+    numericErrors.push("baseUrl must be a valid absolute URL");
+  }
+
+  if (numericErrors.length > 0) {
+    return {
+      warnings,
+      error: buildDetailedError("The session config contains out-of-range values.", [
+        ...numericErrors.map((message) => `${message}.`),
+        "Correct the values or export a new session from this app.",
+      ]),
+    };
+  }
+
+  if (typeof value.apiKey === "string" && value.apiKey.trim()) {
+    warnings.push(
+      "A legacy API key was present in the session file and was ignored for security. Enter the key in the app when needed.",
+    );
+  }
+
   const resolvedBaseUrl = baseUrl as string;
-  const resolvedApiKey = apiKey as string;
   const resolvedEndpoint = endpoint as string;
   const resolvedModel = model as string;
   const resolvedTimeoutMs = timeoutMs as number;
@@ -184,9 +242,8 @@ const validateInferenceConfig = (
   const resolvedLimitRows = limitRows as boolean;
   const resolvedRowLimit = rowLimit as number;
 
-  const config: InferenceConfig = {
+  const config: SavedInferenceConfig = {
     baseUrl: resolvedBaseUrl,
-    apiKey: resolvedApiKey,
     endpoint: resolvedEndpoint as InferenceConfig["endpoint"],
     model: resolvedModel,
     timeoutMs: resolvedTimeoutMs,
@@ -299,21 +356,38 @@ export const createPromptBundle = (
   systemPresetId: string,
   formatterPresetId: string,
   selectedColumns: string[],
-): PromptSessionBundle => ({
-  schema: PROMPT_BUNDLE_SCHEMA,
-  schemaVersion: PROMPT_BUNDLE_SCHEMA_VERSION,
-  app: {
-    name: packageJson.name,
-    version: packageJson.version,
-  },
-  createdAt: new Date().toISOString(),
-  config,
-  systemPrompt,
-  promptTemplate,
-  systemPresetId,
-  formatterPresetId,
-  selectedColumns,
-});
+): PromptSessionBundle => {
+  // Construct this explicitly so a newly added secret cannot leak through a spread.
+  const savedConfig: SavedInferenceConfig = {
+    baseUrl: config.baseUrl,
+    endpoint: config.endpoint,
+    model: config.model,
+    timeoutMs: config.timeoutMs,
+    temperature: config.temperature,
+    maxOutputTokens: config.maxOutputTokens,
+    reasoningEffort: config.reasoningEffort,
+    maxRetries: config.maxRetries,
+    stopOnError: config.stopOnError,
+    limitRows: config.limitRows,
+    rowLimit: config.rowLimit,
+  };
+
+  return {
+    schema: PROMPT_BUNDLE_SCHEMA,
+    schemaVersion: PROMPT_BUNDLE_SCHEMA_VERSION,
+    app: {
+      name: packageJson.name,
+      version: packageJson.version,
+    },
+    createdAt: new Date().toISOString(),
+    config: savedConfig,
+    systemPrompt,
+    promptTemplate,
+    systemPresetId,
+    formatterPresetId,
+    selectedColumns,
+  };
+};
 
 export const serializePromptBundle = (
   config: InferenceConfig,

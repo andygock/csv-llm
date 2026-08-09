@@ -222,7 +222,12 @@ export function InferencePanel({
       }
 
       if (result.config) {
-        setConfig((current) => ({ ...current, ...result.config }));
+        // A loaded base URL must never inherit credentials from the prior endpoint.
+        setConfig((current) => ({
+          ...current,
+          ...result.config,
+          apiKey: "",
+        }));
       }
 
       setSystemPrompt(result.systemPrompt);
@@ -386,7 +391,8 @@ export function InferencePanel({
     anchor.remove();
     URL.revokeObjectURL(url);
     showPromptBundleMessage("info", "Inference session exported.", [
-      "The JSON file includes the full inference config, system prompt, prompt template, preset selections, and selected input columns.",
+      "The JSON file includes the non-secret inference config, system prompt, prompt template, preset selections, and selected input columns.",
+      "The API key is never written to session files and must be entered separately after loading.",
       "You can drag that file back onto either prompt editor later to restore the session.",
     ]);
   };

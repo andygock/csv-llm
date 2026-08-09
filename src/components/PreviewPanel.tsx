@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type { CsvRow, ProcessingState } from "../types";
 import styles from "./PreviewPanel.module.css";
 
@@ -14,6 +14,8 @@ type PreviewPanelProps = {
   firstPreviewRowRef: RefObject<HTMLTableRowElement | null>;
 };
 
+const PREVIEW_PAGE_SIZE = 100;
+
 export function PreviewPanel({
   previewRows,
   displayedHeaders,
@@ -25,14 +27,54 @@ export function PreviewPanel({
   onRegenerateRow,
   firstPreviewRowRef,
 }: PreviewPanelProps) {
+  const totalPages = Math.max(1, Math.ceil(previewRows.length / PREVIEW_PAGE_SIZE));
+  const [page, setPage] = useState(0);
+  const pageStart = page * PREVIEW_PAGE_SIZE;
+  const visibleRows = previewRows.slice(
+    pageStart,
+    pageStart + PREVIEW_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setPage((current) => Math.min(current, totalPages - 1));
+  }, [totalPages]);
+
+  useEffect(() => {
+    if (currentRowIndex == null) return;
+    setPage(Math.floor(currentRowIndex / PREVIEW_PAGE_SIZE));
+  }, [currentRowIndex]);
+
   return (
     <section className={styles.root}>
       <div className="panel-header">
         <h2>Preview</h2>
         <div className="inline-actions">
           <span className="muted mono">
-            showing all {previewRows.length} row{previewRows.length === 1 ? "" : "s"}
+            {previewRows.length === 0
+              ? "showing 0 rows"
+              : `showing ${pageStart + 1}-${Math.min(pageStart + PREVIEW_PAGE_SIZE, previewRows.length)} of ${previewRows.length} rows`}
           </span>
+          <button
+            className="button secondary"
+            type="button"
+            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            disabled={page === 0}
+          >
+            Previous
+          </button>
+          <span className="muted mono">
+            page {page + 1}/{totalPages}
+          </span>
+          <button
+            className="button secondary"
+            type="button"
+            onClick={() =>
+              setPage((current) => Math.min(totalPages - 1, current + 1))
+            }
+            disabled={page >= totalPages - 1}
+          >
+            Next
+          </button>
           <label className="checkbox-item">
             <input
               type="checkbox"
@@ -67,11 +109,13 @@ export function PreviewPanel({
                 </td>
               </tr>
             ) : null}
-            {previewRows.map((row, rowIndex) => (
-              <tr
-                key={`row-${rowIndex}`}
-                ref={rowIndex === 0 ? firstPreviewRowRef : undefined}
-              >
+            {visibleRows.map((row, pageRowIndex) => {
+              const rowIndex = pageStart + pageRowIndex;
+              return (
+                <tr
+                  key={`row-${rowIndex}`}
+                  ref={rowIndex === 0 ? firstPreviewRowRef : undefined}
+                >
                 <td className="mono">{rowIndex + 1}</td>
                 {displayedHeaders.map((header) => {
                   const isRowGenerating =
@@ -127,8 +171,9 @@ export function PreviewPanel({
                     </td>
                   );
                 })}
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
