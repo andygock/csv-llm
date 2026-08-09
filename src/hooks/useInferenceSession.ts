@@ -109,7 +109,7 @@ export type InferenceSession = {
 };
 
 const ENV_DEFAULTS = {
-  baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234",
+  baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234/v1",
   endpoint: isEndpointType(import.meta.env.VITE_LLM_ENDPOINT)
     ? import.meta.env.VITE_LLM_ENDPOINT
     : "responses",

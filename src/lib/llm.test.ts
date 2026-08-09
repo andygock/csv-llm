@@ -9,7 +9,7 @@ import {
 } from "./llm";
 
 const config: InferenceConfig = {
-  baseUrl: "http://127.0.0.1:1234",
+  baseUrl: "http://127.0.0.1:1234/v1",
   apiKey: "",
   endpoint: "responses",
   model: "test-model",
@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("OpenAI-compatible base URLs", () => {
-  it("does not duplicate the API version when the base URL already ends in /v1/", async () => {
+  it("uses a nested provider API prefix without rewriting it", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -36,10 +36,26 @@ describe("OpenAI-compatible base URLs", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    await fetchModels("http://127.0.0.1:11434/v1/", "", 10_000);
+    await fetchModels("https://api.deepinfra.com/v1/openai/", "", 10_000);
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:11434/v1/models",
+      "https://api.deepinfra.com/v1/openai/models",
+      expect.any(Object),
+    );
+  });
+
+  it("does not add an implicit API version to a server root", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchModels("https://api.example.com", "", 10_000);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.com/models",
       expect.any(Object),
     );
   });

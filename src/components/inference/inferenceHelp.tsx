@@ -2,10 +2,14 @@ export const inferenceHelp = {
   baseUrl: (
     <>
       <p>
-        The root URL for the LLM server, for example{" "}
-        <code>http://127.0.0.1:1234</code>.
+        The exact API prefix for the LLM server, for example{" "}
+        <code>http://127.0.0.1:1234/v1</code>.
       </p>
-      <p>All requests are sent relative to this address.</p>
+      <p>
+        Include the provider&apos;s complete versioned path, such as{" "}
+        <code>/v1</code> or <code>/v1/openai</code>. The app does not add one
+        automatically.
+      </p>
     </>
   ),
   endpoint: (

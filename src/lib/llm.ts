@@ -8,13 +8,10 @@ import type {
 
 const withNoTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
-// Accept either a server root or an OpenAI-compatible base URL ending in /v1.
-const withApiVersion = (baseUrl: string) => {
-  const normalizedBaseUrl = withNoTrailingSlash(baseUrl);
-  return /\/v1$/i.test(normalizedBaseUrl)
-    ? normalizedBaseUrl
-    : `${normalizedBaseUrl}/v1`;
-};
+// Treat the configured URL as the exact API prefix. Providers do not all use
+// `/v1`; for example, some expose OpenAI compatibility below `/v1/openai`.
+const normalizeBaseUrl = (baseUrl: string) =>
+  withNoTrailingSlash(baseUrl.trim());
 
 const makeHeaders = (apiKey: string) => {
   const headers: Record<string, string> = {
@@ -473,7 +470,7 @@ export const fetchModels = async (
   const { signal, dispose } = createRequestSignal(timeoutMs, externalSignal);
 
   try {
-    const response = await fetch(`${withApiVersion(baseUrl)}/models`, {
+    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/models`, {
       method: "GET",
       headers: makeHeaders(apiKey),
       signal,
@@ -504,7 +501,7 @@ export const inferSingleRow = async (
     config.timeoutMs,
     externalSignal,
   );
-  const url = `${withApiVersion(config.baseUrl)}/${config.endpoint}`;
+  const url = `${normalizeBaseUrl(config.baseUrl)}/${config.endpoint}`;
 
   try {
     const bodyObj = buildRequestBody(config, systemPrompt, prompt, image);
@@ -578,7 +575,7 @@ export const streamInfer = async (
   externalSignal?: AbortSignal,
   image?: InferenceImage,
 ): Promise<RowResult> => {
-  const url = `${withApiVersion(config.baseUrl)}/${config.endpoint}`;
+  const url = `${normalizeBaseUrl(config.baseUrl)}/${config.endpoint}`;
   const { signal, dispose } = createRequestSignal(
     config.timeoutMs,
     externalSignal,

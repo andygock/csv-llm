@@ -351,8 +351,10 @@ export function InferencePanel({
       <div className="form-grid compact">
         <div className={styles.fieldGroup}>
           <span className="field-label-row">
-            <label htmlFor="inference-base-url">Base URL</label>
-            <HelpDialog title="Base URL">{inferenceHelp.baseUrl}</HelpDialog>
+            <label htmlFor="inference-base-url">API Base URL</label>
+            <HelpDialog title="API Base URL">
+              {inferenceHelp.baseUrl}
+            </HelpDialog>
           </span>
           <BaseUrlCombobox
             value={config.baseUrl}

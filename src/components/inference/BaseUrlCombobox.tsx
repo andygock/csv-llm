@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import styles from "../InferencePanel.module.css";
 
 const BASE_URL_PRESETS = [
-  "http://127.0.0.1:1234",
-  "http://127.0.0.1:11434",
+  "http://127.0.0.1:1234/v1",
+  "http://127.0.0.1:11434/v1",
 ] as const;
 const CUSTOM_BASE_URLS_STORAGE_KEY = "csv-llm.custom-base-urls";
 
@@ -107,7 +107,7 @@ export function BaseUrlCombobox({ value, onChange }: BaseUrlComboboxProps) {
               event.currentTarget.blur();
             }
           }}
-          placeholder="Choose or enter a base URL"
+          placeholder="For example, https://api.example.com/v1"
         />
         <button
           className={styles.baseUrlToggle}

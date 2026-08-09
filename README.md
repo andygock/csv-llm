@@ -60,15 +60,38 @@ Rows are processed one at a time in their original order. Starting a new run cle
 Copy `.env.example` to `.env.local` to change the defaults:
 
 ```env
-VITE_LLM_BASE_URL=http://127.0.0.1:1234
+VITE_LLM_BASE_URL=http://127.0.0.1:1234/v1
 VITE_LLM_ENDPOINT=responses
 VITE_LLM_MODEL=
 VITE_LLM_TIMEOUT_MS=120000
 ```
 
-The default endpoint is `responses`, and the default base URL is `http://127.0.0.1:1234`. Models can be entered manually or loaded from the configured `/v1/models` endpoint.
+The default endpoint is `responses`, and the default API base URL is `http://127.0.0.1:1234/v1`. The base URL is the exact prefix to which the app appends `models`, `responses`, `chat/completions`, or `completions`. Include the provider's complete versioned path; the app does not add `/v1` automatically.
 
-The browser connects directly to the LLM endpoint, so the server must allow requests from the app's origin through CORS. A production HTTPS deployment must also use an HTTPS endpoint (except for browser-trusted loopback addresses) to avoid mixed-content blocking.
+Examples:
+
+| Provider  | API base URL                          |
+| --------- | ------------------------------------- |
+| OpenAI    | `https://api.openai.com/v1`           |
+| DeepSeek  | `https://api.deepseek.com/v1`         |
+| DeepInfra | `https://api.deepinfra.com/v1/openai` |
+| LM Studio | `http://127.0.0.1:1234/v1`            |
+
+For example, loading models with the DeepInfra base URL requests `https://api.deepinfra.com/v1/openai/models`. Existing environment variables, saved URLs, or session files that contain only a server root must be updated to include their API prefix.
+
+### CORS
+
+The browser connects directly to the configured LLM API; the static app does not proxy requests. When the app and API use different origins, the API must handle `OPTIONS` preflight requests and allow the app's origin, the `GET` and `POST` methods, and the `Content-Type` and `Authorization` request headers. A typical API response includes:
+
+```http
+Access-Control-Allow-Origin: https://your-app.example
+Access-Control-Allow-Methods: GET, POST, OPTIONS
+Access-Control-Allow-Headers: Content-Type, Authorization
+```
+
+Using `Access-Control-Allow-Origin: *` is also possible for requests without browser credentials such as cookies, although allowing only the deployed app's origin is more restrictive. CORS must be configured on the API or a server-side proxy; it cannot be bypassed in this browser app.
+
+For a locally running API such as LM Studio, enable its CORS option and allow any browser local-network permission prompt. A production HTTPS deployment should use an HTTPS API. Loopback URLs such as `http://127.0.0.1` receive special treatment in many browsers, but local-network and mixed-content behavior varies by browser.
 
 ### API keys
 
