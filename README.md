@@ -70,12 +70,20 @@ The default endpoint is `responses`, and the default API base URL is `http://127
 
 Examples:
 
-| Provider  | API base URL                          |
-| --------- | ------------------------------------- |
-| OpenAI    | `https://api.openai.com/v1`           |
-| DeepSeek  | `https://api.deepseek.com/v1`         |
-| DeepInfra | `https://api.deepinfra.com/v1/openai` |
-| LM Studio | `http://127.0.0.1:1234/v1`            |
+| Provider     | API base URL                              |
+| ------------ | ----------------------------------------- |
+| OpenAI       | `https://api.openai.com/v1`              |
+| Groq         | `https://api.groq.com/openai/v1`         |
+| Together AI  | `https://api.together.ai/v1`             |
+| DeepSeek     | `https://api.deepseek.com`               |
+| OpenRouter   | `https://openrouter.ai/api/v1`           |
+| Fireworks AI | `https://api.fireworks.ai/inference/v1`  |
+| Mistral AI   | `https://api.mistral.ai/v1`              |
+| Ollama       | `http://localhost:11434/v1`              |
+| DeepInfra    | `https://api.deepinfra.com/v1/openai`    |
+| LM Studio    | `http://127.0.0.1:1234/v1`               |
+
+These provider URLs are based on their official OpenAI-compatibility documentation: [Groq](https://console.groq.com/docs/openai), [Together AI](https://docs.together.ai/docs/inference/openai-compatibility), [DeepSeek](https://api-docs.deepseek.com/guides/tool_calls), [OpenRouter](https://openrouter.ai/docs/quickstart), [Fireworks AI](https://docs.fireworks.ai/tools-sdks/openai-compatibility), [Mistral AI](https://docs.mistral.ai/resources/migration-guides), and [Ollama](https://docs.ollama.com/api/openai-compatibility).
 
 For example, loading models with the DeepInfra base URL requests `https://api.deepinfra.com/v1/openai/models`. Existing environment variables, saved URLs, or session files that contain only a server root must be updated to include their API prefix.
 
