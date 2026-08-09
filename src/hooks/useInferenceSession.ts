@@ -513,12 +513,10 @@ export function useInferenceSession({
       return "Load a spreadsheet before starting processing.";
     if (selectedColumns.length === 0) return "Select at least one input column.";
     if (!config.baseUrl.trim()) return "Base URL is required.";
-    if (!config.model.trim()) return "Select or enter a model.";
     if (!promptTemplate.trim()) return "Prompt template cannot be empty.";
     return "";
   }, [
     config.baseUrl,
-    config.model,
     promptTemplate,
     rows.length,
     selectedColumns.length,
