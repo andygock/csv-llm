@@ -384,9 +384,7 @@ export function InferencePanel({
     title: string;
     details: string[];
   } | null>(null);
-  const [promptDropTarget, setPromptDropTarget] = useState<
-    "system" | "template" | null
-  >(null);
+  const [promptBundleDragActive, setPromptBundleDragActive] = useState(false);
   const [promptBundleBusy, setPromptBundleBusy] = useState(false);
 
   const selectedSystemPreset = useMemo(
@@ -511,7 +509,7 @@ export function InferencePanel({
       );
     } finally {
       setPromptBundleBusy(false);
-      setPromptDropTarget(null);
+      setPromptBundleDragActive(false);
       if (promptBundleInputRef.current) {
         promptBundleInputRef.current.value = "";
       }
@@ -526,7 +524,7 @@ export function InferencePanel({
     await loadPromptBundleFile(file);
   };
 
-  const handlePromptBundleDrop = async (event: DragEvent<HTMLDivElement>) => {
+  const handlePromptBundleDrop = async (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
 
@@ -541,31 +539,30 @@ export function InferencePanel({
     await loadPromptBundleFile(file);
   };
 
-  const handlePromptBundleDragEnter = (
-    event: DragEvent<HTMLDivElement>,
-    target: "system" | "template",
-  ) => {
+  const handlePromptBundleDragEnter = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    setPromptDropTarget(target);
+    setPromptBundleDragActive(true);
   };
 
-  const handlePromptBundleDragOver = (
-    event: DragEvent<HTMLDivElement>,
-    target: "system" | "template",
-  ) => {
+  const handlePromptBundleDragOver = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    setPromptDropTarget(target);
+    event.dataTransfer.dropEffect = "copy";
+    setPromptBundleDragActive(true);
   };
 
-  const handlePromptBundleDragLeave = (
-    event: DragEvent<HTMLDivElement>,
-    target: "system" | "template",
-  ) => {
+  const handlePromptBundleDragLeave = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    setPromptDropTarget((current) => (current === target ? null : current));
+
+    // Ignore transitions between children so the panel highlight does not flicker.
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
+      return;
+    }
+
+    setPromptBundleDragActive(false);
   };
 
   const exportPromptBundle = () => {
@@ -589,12 +586,18 @@ export function InferencePanel({
     showPromptBundleMessage("info", "Inference session exported.", [
       "The JSON file includes the non-secret inference config, system prompt, prompt template, preset selections, and selected input columns.",
       "The API key is never written to session files and must be entered separately after loading.",
-      "You can drag that file back onto either prompt editor later to restore the session.",
+      "You can drag that file back onto the Inference panel later to restore the session.",
     ]);
   };
 
   return (
-    <section className={styles.root}>
+    <section
+      className={`${styles.root} ${promptBundleDragActive ? styles.rootDropActive : ""}`}
+      onDragEnter={handlePromptBundleDragEnter}
+      onDragOver={handlePromptBundleDragOver}
+      onDragLeave={handlePromptBundleDragLeave}
+      onDrop={handlePromptBundleDrop}
+    >
       <div className="panel-header">
         <h2>Inference</h2>
         <div className="inline-actions">
@@ -610,6 +613,7 @@ export function InferencePanel({
             onClick={() => promptBundleInputRef.current?.click()}
             type="button"
             disabled={promptBundleBusy}
+            title="Load a session JSON file, or drag and drop it into the Inference panel."
           >
             {promptBundleBusy ? "Loading..." : "Load session"}
           </button>
@@ -919,13 +923,7 @@ export function InferencePanel({
           <code>{selectedSystemPresetColumnHeadingSelectors.join(", ")}</code>.
         </div>
       ) : null}
-      <div
-        className={`${styles.promptEditorShell} ${promptDropTarget === "system" ? styles.promptEditorShellActive : ""}`}
-        onDragEnter={(event) => handlePromptBundleDragEnter(event, "system")}
-        onDragOver={(event) => handlePromptBundleDragOver(event, "system")}
-        onDragLeave={(event) => handlePromptBundleDragLeave(event, "system")}
-        onDrop={handlePromptBundleDrop}
-      >
+      <div className={styles.promptEditorShell}>
         <textarea
           value={systemPrompt}
           onChange={(event) => setSystemPrompt(event.target.value)}
@@ -956,13 +954,7 @@ export function InferencePanel({
           ))}
         </select>
       </div>
-      <div
-        className={`${styles.promptEditorShell} ${promptDropTarget === "template" ? styles.promptEditorShellActive : ""}`}
-        onDragEnter={(event) => handlePromptBundleDragEnter(event, "template")}
-        onDragOver={(event) => handlePromptBundleDragOver(event, "template")}
-        onDragLeave={(event) => handlePromptBundleDragLeave(event, "template")}
-        onDrop={handlePromptBundleDrop}
-      >
+      <div className={styles.promptEditorShell}>
         <textarea
           value={promptTemplate}
           onChange={(event) => setPromptTemplate(event.target.value)}

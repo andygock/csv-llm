@@ -16,7 +16,7 @@ It loads a spreadsheet or a batch of images, builds a prompt from a reusable tem
 - Reusable system prompt presets, plus optional install-specific custom presets
 - Prompt templates with useful row placeholders
 - Save and reload the non-secret inference session, including config, prompts, preset choices, and selected input columns, as a versioned JSON bundle
-- Drag and drop that JSON bundle onto either prompt editor to restore the full session at once
+- Drag and drop that JSON bundle anywhere in the Inference panel to restore the full session at once
 - Automatic preset-driven column selection when presets define exact header matches
 - Fetch and choose models from the configured `/v1/models` endpoint
 - Configure base URL, endpoint, API key, timeout, temperature, max output tokens, retries, reasoning effort, and row limits
@@ -157,7 +157,9 @@ The Inference panel includes `Save session` and `Load session` actions for the c
 
 - `Save session` writes the current non-secret inference config, system prompt, prompt template, preset selections, and selected input columns to a versioned JSON file. It never writes the API key.
 - `Load session` restores the saved inference state.
-- Dropping the JSON file onto either the system prompt or prompt template editor loads the full session together.
+- Dropping the JSON file anywhere in the Inference panel loads the full session together. Hover over `Load session` for a reminder.
+- The prompt template may be empty; in that case the app sends an empty user prompt.
+- Press `Ctrl+Enter` to start or resume a run whenever the Start button is enabled.
 
 The loader accepts older prompt-only exports that still contain `systemPrompt` and `promptTemplate` at the top level, ignores unknown extra fields for forward compatibility, and shows detailed error messages when the file is invalid or incomplete.
 

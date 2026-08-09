@@ -522,13 +522,11 @@ export function useInferenceSession({
       return "Image inference requires the Responses or Chat Completions endpoint.";
     }
     if (!config.baseUrl.trim()) return "Base URL is required.";
-    if (!promptTemplate.trim()) return "Prompt template cannot be empty.";
     return "";
   }, [
     config.baseUrl,
     config.endpoint,
     imageAssets.length,
-    promptTemplate,
     rows.length,
     selectedColumns.length,
   ]);

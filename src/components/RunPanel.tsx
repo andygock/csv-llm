@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, type Dispatch, type SetStateAction } from "react";
 import type {
   CurrentActivity,
   ProcessingState,
@@ -44,6 +44,24 @@ export function RunPanel({
     stats.total > 0 ? Math.round((stats.processed / stats.total) * 100) : 0;
   const remaining = Math.max(stats.total - stats.processed, 0);
 
+  useEffect(() => {
+    const handleKeyboardStart = (event: KeyboardEvent) => {
+      // Match the Start button's enabled state so the shortcut cannot start a
+      // second run, while still allowing it to resume a paused run.
+      if (
+        event.ctrlKey &&
+        event.key === "Enter" &&
+        processingState !== "running"
+      ) {
+        event.preventDefault();
+        onStart();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyboardStart);
+    return () => window.removeEventListener("keydown", handleKeyboardStart);
+  }, [onStart, processingState]);
+
   return (
     <section className={styles.root}>
       <div className="panel-header">
@@ -54,6 +72,7 @@ export function RunPanel({
             onClick={onStart}
             type="button"
             disabled={processingState === "running"}
+            title="Start or resume (Ctrl+Enter)"
           >
             {processingState === "paused"
               ? "Resume"
