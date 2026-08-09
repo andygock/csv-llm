@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InferenceConfig } from "../types";
-import { inferSingleRow, streamInfer } from "./llm";
+import { fetchModels, inferSingleRow, streamInfer } from "./llm";
 
 const config: InferenceConfig = {
   baseUrl: "http://127.0.0.1:1234",
@@ -19,6 +19,22 @@ const config: InferenceConfig = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("OpenAI-compatible base URLs", () => {
+  it("does not duplicate the API version when the base URL already ends in /v1/", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await fetchModels("http://127.0.0.1:11434/v1/", "", 10_000);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:11434/v1/models",
+      expect.any(Object),
+    );
+  });
 });
 
 describe("Responses API streaming", () => {
