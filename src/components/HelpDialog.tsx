@@ -7,11 +7,7 @@ type HelpDialogProps = {
   buttonLabel?: string;
 };
 
-export function HelpDialog({
-  title,
-  children,
-  buttonLabel,
-}: HelpDialogProps) {
+export function HelpDialog({ title, children, buttonLabel }: HelpDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const titleId = useId();

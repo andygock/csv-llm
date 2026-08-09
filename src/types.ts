@@ -97,12 +97,7 @@ export type RowResult = {
 };
 
 export type ProcessingState =
-  | "idle"
-  | "running"
-  | "paused"
-  | "cancelled"
-  | "completed"
-  | "error";
+  "idle" | "running" | "paused" | "cancelled" | "completed" | "error";
 
 export type ModelInfo = {
   id: string;
@@ -119,14 +114,7 @@ export type InferenceConfig = {
   temperature: number;
   maxOutputTokens: number;
   reasoningEffort:
-    | "off"
-    | "none"
-    | "minimal"
-    | "on"
-    | "low"
-    | "medium"
-    | "high"
-    | "xhigh";
+    "off" | "none" | "minimal" | "on" | "low" | "medium" | "high" | "xhigh";
   maxRetries: number;
   stopOnError: boolean;
   limitRows: boolean;

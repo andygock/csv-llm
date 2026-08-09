@@ -10,6 +10,7 @@ type InputPanelProps = {
   spreadsheetWarnings: string[];
   responseColumnExists: boolean;
   disabled: boolean;
+  busy: boolean;
   onFileSelected: (file: File) => Promise<void> | void;
   onImagesSelected: (files: File[]) => Promise<void> | void;
   imageCount: number;
@@ -26,6 +27,7 @@ export function InputPanel({
   spreadsheetWarnings,
   responseColumnExists,
   disabled,
+  busy,
   onFileSelected,
   onImagesSelected,
   imageCount,
@@ -96,9 +98,19 @@ export function InputPanel({
       >
         <div className="dropzone-copy">
           <strong>
-            {disabled ? "Input locked during this run" : "Drop a spreadsheet or images here"}
+            {busy
+              ? "Loading input..."
+              : disabled
+                ? "Input locked during this run"
+                : "Drop a spreadsheet or images here"}
           </strong>
-          <span>{disabled ? "Cancel the run before replacing it" : "or use the file picker"}</span>
+          <span>
+            {busy
+              ? "Please wait while the file is prepared"
+              : disabled
+                ? "Cancel the run before replacing it"
+                : "or use the file picker"}
+          </span>
         </div>
         <label className="button secondary">
           <input
@@ -125,7 +137,8 @@ export function InputPanel({
 
       {imageCount > 0 ? (
         <div className={styles.noticeInfo}>
-          {imageCount} image{imageCount === 1 ? "" : "s"} loaded. Each image is sent with its row prompt; thumbnails are preview-only.
+          {imageCount} image{imageCount === 1 ? "" : "s"} loaded. Each image is
+          sent with its row prompt; thumbnails are preview-only.
         </div>
       ) : null}
 
@@ -161,7 +174,9 @@ export function InputPanel({
             className="button secondary"
             type="button"
             onClick={onClearSelectedColumns}
-            disabled={selectableColumns.length === 0 || selectedColumns.length === 0}
+            disabled={
+              selectableColumns.length === 0 || selectedColumns.length === 0
+            }
           >
             Unselect all
           </button>

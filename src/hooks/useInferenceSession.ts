@@ -1,10 +1,28 @@
-import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   exportSpreadsheet,
   stripSpreadsheetExtension,
   type SpreadsheetFormat,
 } from "../lib/csv";
-import { fetchModels, inferSingleRow, streamInfer } from "../lib/llm";
+import {
+  fetchModels,
+  inferSingleRow,
+  isRetryableInferenceError,
+  streamInfer,
+} from "../lib/llm";
+import {
+  getInferenceConfigError,
+  INFERENCE_LIMITS,
+  isEndpointType,
+  normalizeConfigNumber,
+} from "../lib/inferenceConfig";
 import { renderPromptTemplate } from "../lib/template";
 import {
   DEFAULT_SYSTEM_PROMPT,
@@ -15,7 +33,6 @@ import {
 import type {
   CsvRow,
   CurrentActivity,
-  EndpointType,
   InferenceConfig,
   ImageAsset,
   ModelInfo,
@@ -25,6 +42,8 @@ import type {
   PromptPreset,
   RowResult,
 } from "../types";
+import { useProcessLog } from "./useProcessLog";
+import { useTheme } from "./useTheme";
 
 type SpreadsheetBindings = {
   rows: CsvRow[];
@@ -91,16 +110,20 @@ export type InferenceSession = {
 
 const ENV_DEFAULTS = {
   baseUrl: import.meta.env.VITE_LLM_BASE_URL || "http://127.0.0.1:1234",
-  endpoint:
-    (import.meta.env.VITE_LLM_ENDPOINT as EndpointType | undefined) ||
-    "responses",
+  endpoint: isEndpointType(import.meta.env.VITE_LLM_ENDPOINT)
+    ? import.meta.env.VITE_LLM_ENDPOINT
+    : "responses",
   model: import.meta.env.VITE_LLM_MODEL || "",
-  timeoutMs: Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
+  timeoutMs: normalizeConfigNumber(
+    Number(import.meta.env.VITE_LLM_TIMEOUT_MS || 120000),
+    120000,
+    INFERENCE_LIMITS.timeoutMs,
+    true,
+  ),
 };
 
 const DEFAULT_TEMPLATE =
   FORMATTER_PRESETS[0]?.template ?? "{{selected_labelled}}";
-const RECENT_LOG_LIMIT = 300;
 const DEFAULT_RUN_ROW_LIMIT = 10;
 
 const createInitialConfig = (): InferenceConfig => ({
@@ -129,10 +152,8 @@ const createInitialActivity = (): CurrentActivity => ({
   error: "",
 });
 
-const formatNow = () => new Date().toLocaleTimeString();
 const sleep = (ms: number) =>
   new Promise((resolve) => window.setTimeout(resolve, ms));
-const toLogId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
   preset?.columnHeadingSelectors
     ?.map((selector) => selector.trim())
@@ -187,21 +208,12 @@ export function useInferenceSession({
   const [activity, setActivity] = useState<CurrentActivity>(
     createInitialActivity,
   );
-  const [logs, setLogs] = useState<ProcessLog[]>([]);
+  const { logs, addLog, clearLogs } = useProcessLog();
+  const { theme, toggleTheme } = useTheme();
   const [globalError, setGlobalError] = useState("");
   const [refreshingRowIndex, setRefreshingRowIndex] = useState<number | null>(
     null,
   );
-  const [theme, setTheme] = useState<"dark" | "light">(() => {
-    try {
-      const saved = localStorage.getItem("theme");
-      if (saved === "light" || saved === "dark") return saved;
-      return "dark";
-    } catch {
-      return "dark";
-    }
-  });
-
   const shouldPauseRef = useRef(false);
   const shouldCancelRef = useRef(false);
   const runningRef = useRef(false);
@@ -209,27 +221,10 @@ export function useInferenceSession({
   const activeRequestRef = useRef<AbortController | null>(null);
   const modelRequestRef = useRef<AbortController | null>(null);
 
-  const addLog = useCallback(
-    (message: string, level: ProcessLog["level"] = "info") => {
-      setLogs((current) => {
-        const next = [
-          { id: toLogId(), at: formatNow(), level, message },
-          ...current,
-        ];
-        return next.slice(0, RECENT_LOG_LIMIT);
-      });
-    },
-    [],
-  );
-
   const selectedSystemPreset = useMemo(
     () => SYSTEM_PROMPT_PRESETS.find((item) => item.id === systemPresetId),
     [systemPresetId],
   );
-
-  const toggleTheme = useCallback(() => {
-    setTheme((current) => (current === "dark" ? "light" : "dark"));
-  }, []);
 
   const applyEnvDefaults = useCallback(() => {
     setConfig((current) => ({
@@ -398,30 +393,24 @@ export function useInferenceSession({
             let result: RowResult | null = null;
 
             if (config.endpoint === "responses" && attempt === 0) {
-              try {
-                result = await streamInfer(
-                  config,
-                  systemPrompt,
-                  prompt,
-                  (_delta, full) => {
-                    if (!operationIsActive()) return;
-                    // Keep partial output out of the full spreadsheet array so
-                    // streaming work remains independent of spreadsheet size.
-                    setActivity((current) => ({
-                      ...current,
-                      response: full,
-                    }));
-                  },
-                  signal,
-                  image,
-                );
-              } catch (err) {
-                if (signal.aborted || !operationIsActive()) throw err;
-                addLog(
-                  `Row ${rowLabel}: streaming failed, falling back: ${err instanceof Error ? err.message : String(err)}`,
-                  "warn",
-                );
-              }
+              // A failed stream counts as this attempt. Retrying is governed
+              // by maxRetries so zero retries never creates a second request.
+              result = await streamInfer(
+                config,
+                systemPrompt,
+                prompt,
+                (_delta, full) => {
+                  if (!operationIsActive()) return;
+                  // Keep partial output out of the full spreadsheet array so
+                  // streaming work remains independent of spreadsheet size.
+                  setActivity((current) => ({
+                    ...current,
+                    response: full,
+                  }));
+                },
+                signal,
+                image,
+              );
             }
 
             if (!result) {
@@ -438,16 +427,16 @@ export function useInferenceSession({
               throw new DOMException("Operation cancelled.", "AbortError");
             }
 
-            setRows((current) =>
-              current.map((currentRow, index) =>
-                index === rowIndex
-                  ? {
-                      ...currentRow,
-                      response: result.responseText,
-                    }
-                  : currentRow,
-              ),
-            );
+            setRows((current) => {
+              const currentRow = current[rowIndex];
+              if (!currentRow) return current;
+              const next = current.slice();
+              next[rowIndex] = {
+                ...currentRow,
+                response: result.responseText,
+              };
+              return next;
+            });
             setActivity({
               rowIndex,
               prompt,
@@ -463,7 +452,9 @@ export function useInferenceSession({
           } catch (error) {
             if (signal.aborted || !operationIsActive()) throw error;
             lastError =
-              error instanceof Error ? error.message : "Unknown inference error.";
+              error instanceof Error
+                ? error.message
+                : "Unknown inference error.";
             setActivity({
               rowIndex,
               prompt,
@@ -472,28 +463,31 @@ export function useInferenceSession({
               error: lastError,
             });
 
-            if (attempt < config.maxRetries) {
+            if (
+              attempt < config.maxRetries &&
+              isRetryableInferenceError(error)
+            ) {
               addLog(
                 `Row ${rowLabel}: retry ${attempt + 1} after error: ${lastError}`,
                 "warn",
               );
-              await sleep(400);
+              const retryDelayMs = Math.min(400 * 2 ** attempt, 5_000);
+              await sleep(retryDelayMs);
+            } else {
+              break;
             }
           }
         }
 
         // If every attempt fails, restore the previous visible value for targeted refreshes.
         if (operationIsActive()) {
-          setRows((current) =>
-            current.map((currentRow, index) =>
-              index === rowIndex
-                ? {
-                    ...currentRow,
-                    response: originalResponse,
-                  }
-                : currentRow,
-            ),
-          );
+          setRows((current) => {
+            const currentRow = current[rowIndex];
+            if (!currentRow) return current;
+            const next = current.slice();
+            next[rowIndex] = { ...currentRow, response: originalResponse };
+            return next;
+          });
         }
 
         throw new Error(lastError || "Unknown inference error.");
@@ -505,31 +499,33 @@ export function useInferenceSession({
         }
       }
     },
-    [addLog, config, imageAssets, promptTemplate, selectedColumns, setRows, systemPrompt],
+    [
+      addLog,
+      config,
+      imageAssets,
+      promptTemplate,
+      selectedColumns,
+      setRows,
+      systemPrompt,
+    ],
   );
 
   const clearResponses = useCallback(() => {
     setRows((current) => current.map((row) => ({ ...row, response: "" })));
-    setLogs([]);
+    clearLogs();
     resetRunState(rows.length);
-  }, [resetRunState, rows.length, setRows]);
+  }, [clearLogs, resetRunState, rows.length, setRows]);
 
   const validateBeforeRun = useCallback(() => {
     if (rows.length === 0)
       return "Load a spreadsheet or images before starting processing.";
-    if (selectedColumns.length === 0) return "Select at least one input column.";
+    if (selectedColumns.length === 0)
+      return "Select at least one input column.";
     if (imageAssets.length > 0 && config.endpoint === "completions") {
       return "Image inference requires the Responses or Chat Completions endpoint.";
     }
-    if (!config.baseUrl.trim()) return "Base URL is required.";
-    return "";
-  }, [
-    config.baseUrl,
-    config.endpoint,
-    imageAssets.length,
-    rows.length,
-    selectedColumns.length,
-  ]);
+    return getInferenceConfigError(config);
+  }, [config, imageAssets.length, rows.length, selectedColumns.length]);
 
   const processRows = useCallback(
     async (runRows: CsvRow[] = rows) => {
@@ -653,7 +649,9 @@ export function useInferenceSession({
             const inputTokens =
               result.tokens?.input_tokens ?? result.tokens?.prompt_tokens ?? 0;
             const outputTokens =
-              result.tokens?.output_tokens ?? result.tokens?.completion_tokens ?? 0;
+              result.tokens?.output_tokens ??
+              result.tokens?.completion_tokens ??
+              0;
             const totalTokens =
               result.tokens?.total_tokens ??
               (hasTokenUsage ? inputTokens + outputTokens : 0);
@@ -737,13 +735,7 @@ export function useInferenceSession({
       setActivity((current) => ({ ...current, rowIndex: null }));
       addLog("Processing completed.", "success");
     },
-    [
-      addLog,
-      config,
-      inferRowResponse,
-      rows,
-      validateBeforeRun,
-    ],
+    [addLog, config, inferRowResponse, rows, validateBeforeRun],
   );
 
   const handleStart = useCallback(async () => {
@@ -866,10 +858,7 @@ export function useInferenceSession({
       error: "Cancelled by user.",
     }));
     setRefreshingRowIndex(null);
-    addLog(
-      "Processing cancelled and the active request was aborted.",
-      "warn",
-    );
+    addLog("Processing cancelled and the active request was aborted.", "warn");
   }, [addLog, processingState]);
 
   const downloadOutput = useCallback(async () => {

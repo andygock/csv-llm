@@ -1,0 +1,7 @@
+node_modules/
+dist/
+build/
+public/
+samples/
+pnpm-lock.yaml
+src/data/presets_custom.ts

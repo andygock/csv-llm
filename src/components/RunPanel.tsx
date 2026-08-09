@@ -92,7 +92,9 @@ export function RunPanel({
             className="button secondary danger"
             onClick={onCancel}
             type="button"
-            disabled={processingState !== "running" && processingState !== "paused"}
+            disabled={
+              processingState !== "running" && processingState !== "paused"
+            }
           >
             Cancel
           </button>
@@ -143,11 +145,15 @@ export function RunPanel({
           </span>
           <span>remaining {remaining}</span>
           <span>
-            current {stats.currentRowIndex != null ? stats.currentRowIndex + 1 : "-"}
+            current{" "}
+            {stats.currentRowIndex != null ? stats.currentRowIndex + 1 : "-"}
           </span>
         </div>
         <div className="progress-track">
-          <div className="progress-fill" style={{ width: `${processedPct}%` }} />
+          <div
+            className="progress-fill"
+            style={{ width: `${processedPct}%` }}
+          />
         </div>
       </div>
 
@@ -185,7 +191,9 @@ export function RunPanel({
         <span className="muted mono">recent {logs.length}</span>
       </div>
       <div className={styles.logList}>
-        {logs.length === 0 ? <div className="muted">No log entries yet.</div> : null}
+        {logs.length === 0 ? (
+          <div className="muted">No log entries yet.</div>
+        ) : null}
         {logs.map((entry) => (
           <div key={entry.id} className={`log-item log-${entry.level}`}>
             <span className="mono">{entry.at}</span>

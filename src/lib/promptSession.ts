@@ -40,9 +40,13 @@ const buildDetailedError = (
 const isPromptBundleImportError = (
   value: UnknownRecord | PromptSessionImportError,
 ): value is PromptSessionImportError =>
-  "title" in value && typeof value.title === "string" && Array.isArray(value.details);
+  "title" in value &&
+  typeof value.title === "string" &&
+  Array.isArray(value.details);
 
-const parseJsonSafely = (text: string): UnknownRecord | PromptSessionImportError => {
+const parseJsonSafely = (
+  text: string,
+): UnknownRecord | PromptSessionImportError => {
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (!trimmed) {
     return buildDetailedError("The JSON file is empty.", [
@@ -179,28 +183,46 @@ const validateInferenceConfig = (
   ) {
     return {
       warnings,
-      error: buildDetailedError("The reasoning effort value is not recognized.", [
-        `Received: ${reasoningEffort}.`,
-        "Use one of: off, none, minimal, on, low, medium, high, xhigh.",
-      ]),
+      error: buildDetailedError(
+        "The reasoning effort value is not recognized.",
+        [
+          `Received: ${reasoningEffort}.`,
+          "Use one of: off, none, minimal, on, low, medium, high, xhigh.",
+        ],
+      ),
     };
   }
 
-
   const numericErrors: string[] = [];
-  if (!Number.isInteger(timeoutMs) || (timeoutMs as number) < 1_000 || (timeoutMs as number) > 3_600_000) {
+  if (
+    !Number.isInteger(timeoutMs) ||
+    (timeoutMs as number) < 1_000 ||
+    (timeoutMs as number) > 3_600_000
+  ) {
     numericErrors.push("timeoutMs must be an integer from 1000 to 3600000");
   }
   if ((temperature as number) < 0 || (temperature as number) > 2) {
     numericErrors.push("temperature must be between 0 and 2");
   }
-  if (!Number.isInteger(maxOutputTokens) || (maxOutputTokens as number) < 1 || (maxOutputTokens as number) > 1_000_000) {
+  if (
+    !Number.isInteger(maxOutputTokens) ||
+    (maxOutputTokens as number) < 1 ||
+    (maxOutputTokens as number) > 1_000_000
+  ) {
     numericErrors.push("maxOutputTokens must be an integer from 1 to 1000000");
   }
-  if (!Number.isInteger(maxRetries) || (maxRetries as number) < 0 || (maxRetries as number) > 10) {
+  if (
+    !Number.isInteger(maxRetries) ||
+    (maxRetries as number) < 0 ||
+    (maxRetries as number) > 10
+  ) {
     numericErrors.push("maxRetries must be an integer from 0 to 10");
   }
-  if (!Number.isInteger(rowLimit) || (rowLimit as number) < 1 || (rowLimit as number) > 1_000_000) {
+  if (
+    !Number.isInteger(rowLimit) ||
+    (rowLimit as number) < 1 ||
+    (rowLimit as number) > 1_000_000
+  ) {
     numericErrors.push("rowLimit must be an integer from 1 to 1000000");
   }
 
@@ -216,10 +238,13 @@ const validateInferenceConfig = (
   if (numericErrors.length > 0) {
     return {
       warnings,
-      error: buildDetailedError("The session config contains out-of-range values.", [
-        ...numericErrors.map((message) => `${message}.`),
-        "Correct the values or export a new session from this app.",
-      ]),
+      error: buildDetailedError(
+        "The session config contains out-of-range values.",
+        [
+          ...numericErrors.map((message) => `${message}.`),
+          "Correct the values or export a new session from this app.",
+        ],
+      ),
     };
   }
 
@@ -292,7 +317,10 @@ const validateSession = (
 
   const configValidation = validateInferenceConfig(root.config);
   if (configValidation.error) {
-    if (schemaVersion === null || schemaVersion < PROMPT_BUNDLE_SCHEMA_VERSION) {
+    if (
+      schemaVersion === null ||
+      schemaVersion < PROMPT_BUNDLE_SCHEMA_VERSION
+    ) {
       warnings.push(
         "This appears to be an older prompt-only export. The current inference settings were kept from the app because the file does not contain a valid config object.",
       );
@@ -329,7 +357,10 @@ const validateSession = (
       ? selectedColumnsValue.filter(isString)
       : undefined;
 
-  if (selectedColumnsValue !== undefined && !isStringArray(selectedColumnsValue)) {
+  if (
+    selectedColumnsValue !== undefined &&
+    !isStringArray(selectedColumnsValue)
+  ) {
     warnings.push(
       "Some selectedColumns entries were ignored because they were not strings.",
     );
@@ -396,18 +427,19 @@ export const serializePromptBundle = (
   systemPresetId: string,
   formatterPresetId: string,
   selectedColumns: string[],
-) => JSON.stringify(
-  createPromptBundle(
-    config,
-    systemPrompt,
-    promptTemplate,
-    systemPresetId,
-    formatterPresetId,
-    selectedColumns,
-  ),
-  null,
-  2,
-);
+) =>
+  JSON.stringify(
+    createPromptBundle(
+      config,
+      systemPrompt,
+      promptTemplate,
+      systemPresetId,
+      formatterPresetId,
+      selectedColumns,
+    ),
+    null,
+    2,
+  );
 
 export const parsePromptBundleText = (
   text: string,

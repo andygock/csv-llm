@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -22,304 +21,18 @@ import {
   serializePromptBundle,
 } from "../lib/promptSession";
 import styles from "./InferencePanel.module.css";
+import { BaseUrlCombobox } from "./inference/BaseUrlCombobox";
+import { inferenceHelp } from "./inference/inferenceHelp";
+import {
+  INFERENCE_LIMITS,
+  normalizeConfigNumber,
+} from "../lib/inferenceConfig";
 
 const endpointOptions: EndpointType[] = [
   "responses",
   "chat/completions",
   "completions",
 ];
-
-const BASE_URL_PRESETS = [
-  "http://127.0.0.1:1234",
-  "http://127.0.0.1:11434",
-] as const;
-const CUSTOM_BASE_URLS_STORAGE_KEY = "csv-llm.custom-base-urls";
-
-const isValidBaseUrl = (value: string) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-};
-
-const loadCustomBaseUrls = () => {
-  try {
-    const savedValue = window.localStorage.getItem(
-      CUSTOM_BASE_URLS_STORAGE_KEY,
-    );
-    const parsedValue: unknown = savedValue ? JSON.parse(savedValue) : [];
-
-    if (!Array.isArray(parsedValue)) return [];
-
-    return [
-      ...new Set(
-        parsedValue.filter(
-          (value): value is string =>
-            typeof value === "string" &&
-            isValidBaseUrl(value) &&
-            !BASE_URL_PRESETS.includes(
-              value as (typeof BASE_URL_PRESETS)[number],
-            ),
-        ),
-      ),
-    ];
-  } catch {
-    // Storage can be unavailable or contain stale data; presets still remain usable.
-    return [];
-  }
-};
-
-type BaseUrlComboboxProps = {
-  value: string;
-  onChange: (value: string) => void;
-};
-
-function BaseUrlCombobox({ value, onChange }: BaseUrlComboboxProps) {
-  const [customUrls, setCustomUrls] = useState<string[]>(loadCustomBaseUrls);
-  const [isOpen, setIsOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const trimmedValue = value.trim();
-  const canSaveCurrent =
-    isValidBaseUrl(trimmedValue) &&
-    !BASE_URL_PRESETS.includes(
-      trimmedValue as (typeof BASE_URL_PRESETS)[number],
-    ) &&
-    !customUrls.includes(trimmedValue);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        CUSTOM_BASE_URLS_STORAGE_KEY,
-        JSON.stringify(customUrls),
-      );
-    } catch {
-      // A storage failure should not prevent the URL field from being edited.
-    }
-  }, [customUrls]);
-
-  const saveCurrentUrl = () => {
-    if (!canSaveCurrent) return;
-    onChange(trimmedValue);
-    setCustomUrls((current) => [...current, trimmedValue]);
-  };
-
-  const selectUrl = (url: string) => {
-    onChange(url);
-    setIsOpen(false);
-  };
-
-  const deleteCustomUrl = (url: string) => {
-    setCustomUrls((current) => current.filter((item) => item !== url));
-  };
-
-  return (
-    <div
-      className={styles.baseUrlCombobox}
-      ref={rootRef}
-      onBlur={(event) => {
-        if (!rootRef.current?.contains(event.relatedTarget)) {
-          saveCurrentUrl();
-          setIsOpen(false);
-        }
-      }}
-    >
-      <div className={styles.baseUrlControl}>
-        <input
-          id="inference-base-url"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls="base-url-options"
-          aria-expanded={isOpen}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onFocus={() => setIsOpen(true)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              saveCurrentUrl();
-              setIsOpen(true);
-            } else if (event.key === "Escape") {
-              setIsOpen(false);
-              event.currentTarget.blur();
-            }
-          }}
-          placeholder="Choose or enter a base URL"
-        />
-        <button
-          className={styles.baseUrlToggle}
-          type="button"
-          aria-label="Toggle base URL presets"
-          aria-expanded={isOpen}
-          onClick={() => setIsOpen((current) => !current)}
-        >
-          <span aria-hidden="true">▾</span>
-        </button>
-      </div>
-
-      {isOpen ? (
-        <div
-          id="base-url-options"
-          className={styles.baseUrlMenu}
-          role="listbox"
-          aria-label="Base URL presets"
-        >
-          <div className={styles.baseUrlSectionLabel}>Presets</div>
-          {BASE_URL_PRESETS.map((url) => (
-            <button
-              className={styles.baseUrlOption}
-              type="button"
-              role="option"
-              aria-selected={value === url}
-              key={url}
-              title={url}
-              onClick={() => selectUrl(url)}
-            >
-              {url}
-            </button>
-          ))}
-
-          {customUrls.length > 0 ? (
-            <>
-              <div className={styles.baseUrlSectionLabel}>Saved by you</div>
-              {customUrls.map((url) => (
-                <div className={styles.customBaseUrlOption} key={url}>
-                  <button
-                    className={styles.baseUrlOption}
-                    type="button"
-                    role="option"
-                    aria-selected={value === url}
-                    title={url}
-                    onClick={() => selectUrl(url)}
-                  >
-                    {url}
-                  </button>
-                  <button
-                    className={styles.deleteBaseUrl}
-                    type="button"
-                    aria-label={`Delete saved base URL ${url}`}
-                    title="Delete saved URL"
-                    onClick={() => deleteCustomUrl(url)}
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </div>
-              ))}
-            </>
-          ) : null}
-
-          {canSaveCurrent ? (
-            <button
-              className={styles.saveBaseUrl}
-              type="button"
-              onClick={saveCurrentUrl}
-            >
-              Save current URL
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-const inferenceHelp = {
-  baseUrl: (
-    <>
-      <p>
-        The root URL for the LLM server, for example{" "}
-        <code>http://127.0.0.1:1234</code>.
-      </p>
-      <p>All requests are sent relative to this address.</p>
-    </>
-  ),
-  endpoint: (
-    <>
-      <p>Selects which API shape the app should call.</p>
-      <p>
-        <strong>Responses</strong> is the current default for new projects. It
-        is the most capable OpenAI API shape and supports text, images, tools,
-        and structured outputs.
-      </p>
-      <p>
-        <strong>Chat Completions</strong> is the older message-based API. Use it
-        when your server expects a <code>messages</code> array or when you are
-        maintaining an existing integration.
-      </p>
-      <p>
-        <strong>Completions</strong> is the legacy prompt-based API. It sends a
-        single freeform <code>prompt</code> string instead of chat messages and
-        is mainly kept for older instruct-style models.
-      </p>
-    </>
-  ),
-  model: (
-    <>
-      <p>The exact model identifier exposed by the provider.</p>
-      <p>
-        If the server supports model listing, this field can be filled from the
-        refresh action.
-      </p>
-    </>
-  ),
-  apiKey: (
-    <>
-      <p>Optional authentication token used when the server requires one.</p>
-      <p>Leave this blank when your endpoint does not need authorization.</p>
-    </>
-  ),
-  timeoutMs: (
-    <>
-      <p>How long to wait for each request before treating it as failed.</p>
-      <p>Increase this if your model is slow to respond.</p>
-    </>
-  ),
-  temperature: (
-    <>
-      <p>Controls how random the output is.</p>
-      <p>Lower values are more deterministic. Higher values are more varied.</p>
-    </>
-  ),
-  maxOutputTokens: (
-    <>
-      <p>Caps the number of tokens the model can generate in one response.</p>
-      <p>Raise this when your rows need longer answers.</p>
-    </>
-  ),
-  reasoningEffort: (
-    <>
-      <p>
-        Hints how much effort the model should spend when the endpoint supports
-        reasoning controls.
-      </p>
-      <p>Some providers ignore this setting entirely.</p>
-    </>
-  ),
-  maxRetries: (
-    <>
-      <p>How many extra attempts to make when a row fails.</p>
-      <p>Each retry re-runs the row from scratch.</p>
-    </>
-  ),
-  stopOnError: (
-    <>
-      <p>Stops the whole run as soon as one row fails.</p>
-      <p>
-        Turn this off if you want later rows to continue even when one row
-        errors.
-      </p>
-    </>
-  ),
-  limitRows: (
-    <>
-      <p>Runs only the first few rows instead of the whole file.</p>
-      <p>
-        This is useful for testing prompt changes before processing everything.
-      </p>
-    </>
-  ),
-} as const;
 
 const getColumnHeadingSelectors = (preset: PromptPreset | undefined) =>
   preset?.columnHeadingSelectors
@@ -353,9 +66,6 @@ type InferencePanelProps = {
   onApplyEnvDefaults: () => void;
   onRefreshModels: () => void;
 };
-
-const clampNumber = (value: number, fallback: number, min = 0) =>
-  Number.isFinite(value) && value >= min ? value : fallback;
 
 export function InferencePanel({
   config,
@@ -558,7 +268,10 @@ export function InferencePanel({
 
     // Ignore transitions between children so the panel highlight does not flicker.
     const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
+    if (
+      nextTarget instanceof Node &&
+      event.currentTarget.contains(nextTarget)
+    ) {
       return;
     }
 
@@ -720,14 +433,18 @@ export function InferencePanel({
           </span>
           <input
             type="number"
+            min={INFERENCE_LIMITS.timeoutMs.min}
+            max={INFERENCE_LIMITS.timeoutMs.max}
+            step="1"
             value={config.timeoutMs}
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                timeoutMs: clampNumber(
+                timeoutMs: normalizeConfigNumber(
                   Number(event.target.value),
                   current.timeoutMs,
-                  1000,
+                  INFERENCE_LIMITS.timeoutMs,
+                  true,
                 ),
               }))
             }
@@ -749,9 +466,10 @@ export function InferencePanel({
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                temperature: clampNumber(
+                temperature: normalizeConfigNumber(
                   Number(event.target.value),
                   current.temperature,
+                  INFERENCE_LIMITS.temperature,
                 ),
               }))
             }
@@ -766,15 +484,18 @@ export function InferencePanel({
           </span>
           <input
             type="number"
-            min="1"
+            min={INFERENCE_LIMITS.maxOutputTokens.min}
+            max={INFERENCE_LIMITS.maxOutputTokens.max}
+            step="1"
             value={config.maxOutputTokens}
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                maxOutputTokens: clampNumber(
+                maxOutputTokens: normalizeConfigNumber(
                   Number(event.target.value),
                   current.maxOutputTokens,
-                  1,
+                  INFERENCE_LIMITS.maxOutputTokens,
+                  true,
                 ),
               }))
             }
@@ -816,15 +537,18 @@ export function InferencePanel({
           </span>
           <input
             type="number"
-            min="0"
-            max="10"
+            min={INFERENCE_LIMITS.maxRetries.min}
+            max={INFERENCE_LIMITS.maxRetries.max}
+            step="1"
             value={config.maxRetries}
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                maxRetries: clampNumber(
+                maxRetries: normalizeConfigNumber(
                   Number(event.target.value),
                   current.maxRetries,
+                  INFERENCE_LIMITS.maxRetries,
+                  true,
                 ),
               }))
             }
@@ -875,15 +599,18 @@ export function InferencePanel({
             aria-label="Maximum rows to run"
             className="compact-number"
             type="number"
-            min="1"
+            min={INFERENCE_LIMITS.rowLimit.min}
+            max={INFERENCE_LIMITS.rowLimit.max}
+            step="1"
             value={config.rowLimit}
             onChange={(event) =>
               setConfig((current) => ({
                 ...current,
-                rowLimit: clampNumber(
+                rowLimit: normalizeConfigNumber(
                   Number(event.target.value),
                   current.rowLimit,
-                  1,
+                  INFERENCE_LIMITS.rowLimit,
+                  true,
                 ),
               }))
             }

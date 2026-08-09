@@ -28,6 +28,25 @@ const makeHeaders = (apiKey: string) => {
   return headers;
 };
 
+export class InferenceHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "InferenceHttpError";
+    this.status = status;
+  }
+}
+
+/** Retry transient transport failures, but not invalid credentials or payloads. */
+export const isRetryableInferenceError = (error: unknown) =>
+  !(error instanceof InferenceHttpError) ||
+  error.status === 408 ||
+  error.status === 409 ||
+  error.status === 425 ||
+  error.status === 429 ||
+  error.status >= 500;
+
 const createRequestSignal = (
   timeoutMs: number,
   externalSignal?: AbortSignal,
@@ -158,10 +177,7 @@ const unwrapResponsesPayload = (payload: Record<string, unknown>) => {
   return payload;
 };
 
-const getNestedNumber = (
-  record: Record<string, unknown>,
-  path: string[],
-) => {
+const getNestedNumber = (record: Record<string, unknown>, path: string[]) => {
   let current: unknown = record;
 
   for (const key of path) {
@@ -195,14 +211,29 @@ const extractTokenUsage = (
     getNum(["total_tokens", "totalTokens", "total_token_count"]) ?? undefined;
   const cachedTokens =
     getNum(["cached_tokens", "cachedTokens"]) ??
-    getNestedNumber(usageCandidate, ["input_tokens_details", "cached_tokens"]) ??
+    getNestedNumber(usageCandidate, [
+      "input_tokens_details",
+      "cached_tokens",
+    ]) ??
     getNestedNumber(usageCandidate, ["input_tokens_details", "cachedTokens"]);
   const reasoningTokens =
     getNum(["reasoning_tokens", "reasoningTokens"]) ??
-    getNestedNumber(usageCandidate, ["output_tokens_details", "reasoning_tokens"]) ??
-    getNestedNumber(usageCandidate, ["output_tokens_details", "reasoningTokens"]) ??
-    getNestedNumber(usageCandidate, ["completion_tokens_details", "reasoning_tokens"]) ??
-    getNestedNumber(usageCandidate, ["completion_tokens_details", "reasoningTokens"]);
+    getNestedNumber(usageCandidate, [
+      "output_tokens_details",
+      "reasoning_tokens",
+    ]) ??
+    getNestedNumber(usageCandidate, [
+      "output_tokens_details",
+      "reasoningTokens",
+    ]) ??
+    getNestedNumber(usageCandidate, [
+      "completion_tokens_details",
+      "reasoning_tokens",
+    ]) ??
+    getNestedNumber(usageCandidate, [
+      "completion_tokens_details",
+      "reasoningTokens",
+    ]);
 
   if (
     inputTokens == null &&
@@ -506,8 +537,9 @@ export const inferSingleRow = async (
         typeof payload.error === "object"
           ? JSON.stringify(payload.error)
           : rawText;
-      throw new Error(
+      throw new InferenceHttpError(
         `Inference request failed (${response.status}): ${detail || response.statusText}`,
+        response.status,
       );
     }
     const result = extractResult(config.endpoint, payload);
@@ -567,8 +599,9 @@ export const streamInfer = async (
 
     if (!response.ok) {
       const text = await response.text();
-      throw new Error(
+      throw new InferenceHttpError(
         `Streaming request failed (${response.status}): ${text || response.statusText}`,
+        response.status,
       );
     }
 
@@ -601,12 +634,18 @@ export const streamInfer = async (
 
         // Official Responses API delta events contain only the new fragment.
         // Some compatible servers omit the event type but still return delta.
-        const delta =
-          typeof parsed.delta === "string"
-            ? parsed.delta
-            : typeof parsed.output_text === "string"
-              ? parsed.output_text
-              : "";
+        const eventType = typeof parsed.type === "string" ? parsed.type : "";
+        const isOutputTextEvent = eventType === "response.output_text.delta";
+        const isUntypedCompatibilityEvent = !eventType;
+        let delta = "";
+        if (isOutputTextEvent || isUntypedCompatibilityEvent) {
+          delta =
+            typeof parsed.delta === "string"
+              ? parsed.delta
+              : typeof parsed.output_text === "string"
+                ? parsed.output_text
+                : "";
+        }
         if (!delta) return;
 
         if (typeof parsed.output_text === "string") {

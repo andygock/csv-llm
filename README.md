@@ -17,6 +17,11 @@ CSV LLM Processor is a browser-based tool for applying an OpenAI-compatible LLM 
 
 ## Getting Started
 
+Prerequisites:
+
+- Node.js `^20.19.0` or `>=22.12.0`
+- pnpm 11 or newer
+
 ```bash
 pnpm install
 pnpm dev
@@ -29,6 +34,14 @@ To create and preview a production build:
 ```bash
 pnpm build
 pnpm preview
+```
+
+To run the project checks:
+
+```bash
+pnpm lint
+pnpm test
+pnpm format:check
 ```
 
 ## Usage
@@ -55,7 +68,7 @@ VITE_LLM_TIMEOUT_MS=120000
 
 The default endpoint is `responses`, and the default base URL is `http://127.0.0.1:1234`. Models can be entered manually or loaded from the configured `/v1/models` endpoint.
 
-The browser connects directly to the LLM endpoint, so the server must allow requests from the app's origin through CORS.
+The browser connects directly to the LLM endpoint, so the server must allow requests from the app's origin through CORS. A production HTTPS deployment must also use an HTTPS endpoint (except for browser-trusted loopback addresses) to avoid mixed-content blocking.
 
 ### API keys
 
@@ -63,11 +76,15 @@ Do not place API keys in `VITE_*` environment variables because Vite exposes the
 
 API keys remain in page state and are excluded from saved session files.
 
+Spreadsheet cells, prompts, and attached images are sent directly from the browser to the configured base URL. Only use an endpoint that you trust with that data.
+
 ## Image Batches
 
-Image batches support JPEG, PNG, WebP, and GIF files up to 20 MB each. They require a vision-capable model and either the `responses` or `chat/completions` endpoint.
+Image batches support JPEG, PNG, WebP, and GIF files up to 20 MB each, with a maximum of 50 images and 200 MB total per batch. They require a vision-capable model and either the `responses` or `chat/completions` endpoint. Spreadsheet files are limited to 100 MB.
 
 Each image produces a row containing `filename` and `response`. Preview thumbnails and image data are not included in exports.
+
+Responses requests use streaming on their first attempt. If streaming fails with a transient error and retries are enabled, the next retry uses a non-streaming request; this can represent additional billable model work. Authentication and other non-transient HTTP errors are not retried.
 
 ## Prompt Templates
 
@@ -94,3 +111,18 @@ Presets may include `columnHeadingSelectors` to select matching spreadsheet colu
 - Workbook formulas, macros, formatting, metadata, and additional worksheets are not preserved.
 - Workbook exports contain a new worksheet named `Processed`.
 - Processing is sequential rather than concurrent.
+
+## Browser Support
+
+Use a current version of Chrome, Edge, Firefox, or Safari with support for ES2022, `ReadableStream`, `TextEncoder`, and the File API.
+
+## Cloudflare Deployment
+
+The included `wrangler.jsonc` publishes the production `dist` directory as static assets:
+
+```bash
+pnpm build
+pnpm dlx wrangler deploy
+```
+
+For public deployments, do not embed API keys in `VITE_*` variables. Put credentials behind a server-side proxy or Worker secret.

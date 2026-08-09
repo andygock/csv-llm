@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InferenceConfig } from "../types";
-import { fetchModels, inferSingleRow, streamInfer } from "./llm";
+import {
+  fetchModels,
+  inferSingleRow,
+  InferenceHttpError,
+  isRetryableInferenceError,
+  streamInfer,
+} from "./llm";
 
 const config: InferenceConfig = {
   baseUrl: "http://127.0.0.1:1234",
@@ -23,9 +29,11 @@ afterEach(() => {
 
 describe("OpenAI-compatible base URLs", () => {
   it("does not duplicate the API version when the base URL already ends in /v1/", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ data: [] }), { status: 200 }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: [] }), { status: 200 }),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await fetchModels("http://127.0.0.1:11434/v1/", "", 10_000);
@@ -37,16 +45,31 @@ describe("OpenAI-compatible base URLs", () => {
   });
 });
 
+describe("retry classification", () => {
+  it("retries transient statuses but not invalid credentials", () => {
+    expect(isRetryableInferenceError(new InferenceHttpError("busy", 429))).toBe(
+      true,
+    );
+    expect(
+      isRetryableInferenceError(new InferenceHttpError("unauthorized", 401)),
+    ).toBe(false);
+  });
+});
+
 describe("Responses API streaming", () => {
   it("accumulates independent output_text delta events", async () => {
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(
-          encoder.encode('data: {"type":"response.output_text.delta","delta":"Hel"}\n\n'),
+          encoder.encode(
+            'data: {"type":"response.output_text.delta","delta":"Hel"}\n\n',
+          ),
         );
         controller.enqueue(
-          encoder.encode('data: {"type":"response.output_text.delta","delta":"lo"}\n\n'),
+          encoder.encode(
+            'data: {"type":"response.output_text.delta","delta":"lo"}\n\n',
+          ),
         );
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
@@ -70,6 +93,33 @@ describe("Responses API streaming", () => {
     expect(result.bytesIn).toBeGreaterThan(0);
     expect(result.bytesOut).toBeGreaterThan(0);
   });
+
+  it("does not mix reasoning deltas into response text", async () => {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"response.reasoning_summary_text.delta","delta":"private reasoning"}\n\n',
+          ),
+        );
+        controller.enqueue(
+          encoder.encode(
+            'data: {"type":"response.output_text.delta","delta":"answer"}\n\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(stream, { status: 200 })),
+    );
+
+    const result = await streamInfer(config, "system", "prompt", () => {});
+
+    expect(result.responseText).toBe("answer");
+  });
 });
 
 describe("multimodal requests", () => {
@@ -81,7 +131,9 @@ describe("multimodal requests", () => {
 
   it("adds an input_image part to Responses API requests", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ output_text: "described" }), { status: 200 }),
+      new Response(JSON.stringify({ output_text: "described" }), {
+        status: 200,
+      }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -98,12 +150,14 @@ describe("multimodal requests", () => {
   });
 
   it("adds an image_url part to Chat Completions requests", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({ choices: [{ message: { content: "described" } }] }),
-        { status: 200 },
-      ),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "described" } }] }),
+          { status: 200 },
+        ),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await inferSingleRow(

@@ -39,7 +39,14 @@ describe("prompt session bundles", () => {
 
   it("rejects unsupported endpoints and unsafe retry counts", () => {
     const root = JSON.parse(
-      serializePromptBundle(config, "system", "template", "blank", "labelled-lines", []),
+      serializePromptBundle(
+        config,
+        "system",
+        "template",
+        "blank",
+        "labelled-lines",
+        [],
+      ),
     ) as Record<string, unknown>;
     root.config = {
       ...(root.config as Record<string, unknown>),
@@ -53,7 +60,14 @@ describe("prompt session bundles", () => {
 
   it("ignores keys from legacy session files", () => {
     const root = JSON.parse(
-      serializePromptBundle(config, "system", "template", "blank", "labelled-lines", []),
+      serializePromptBundle(
+        config,
+        "system",
+        "template",
+        "blank",
+        "labelled-lines",
+        [],
+      ),
     ) as Record<string, unknown>;
     root.config = {
       ...(root.config as Record<string, unknown>),

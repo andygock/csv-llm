@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseSpreadsheetFile } from "./lib/csv";
 import { parseImageFiles } from "./lib/images";
 import styles from "./App.module.css";
@@ -17,6 +17,8 @@ const APP_TITLE = "CSV LLM Processor";
 export default function App() {
   const shouldScrollPreviewRef = useRef(false);
   const firstPreviewRowRef = useRef<HTMLTableRowElement | null>(null);
+  const inputLoadIdRef = useRef(0);
+  const [inputBusy, setInputBusy] = useState(false);
 
   const spreadsheet = useSpreadsheetState();
   const inference = useInferenceSession({
@@ -35,12 +37,16 @@ export default function App() {
 
   const handleParsedSpreadsheet = useCallback(
     async (file: File) => {
+      const loadId = inputLoadIdRef.current + 1;
+      inputLoadIdRef.current = loadId;
+      setInputBusy(true);
       // Loading a new data source invalidates any in-flight row callbacks before parsing starts.
       inference.resetRunState(spreadsheet.rows.length);
       inference.addLog("Parsing spreadsheet file.", "info");
 
       try {
         const parsed = await parseSpreadsheetFile(file);
+        if (inputLoadIdRef.current !== loadId) return;
         const nextRows = parsed.rows.map((row) => ({
           ...row,
           response: row.response ?? "",
@@ -95,7 +101,9 @@ export default function App() {
           "success",
         );
         if (parsed.warnings.length > 0) {
-          parsed.warnings.forEach((warning) => inference.addLog(warning, "warn"));
+          parsed.warnings.forEach((warning) =>
+            inference.addLog(warning, "warn"),
+          );
         }
         if (parsed.headers.includes("response")) {
           inference.addLog(
@@ -104,11 +112,14 @@ export default function App() {
           );
         }
       } catch (error) {
+        if (inputLoadIdRef.current !== loadId) return;
         const message =
           error instanceof Error
             ? error.message
             : "Unknown spreadsheet parse error.";
         inference.addLog(message, "error");
+      } finally {
+        if (inputLoadIdRef.current === loadId) setInputBusy(false);
       }
     },
     [inference, spreadsheet],
@@ -116,11 +127,23 @@ export default function App() {
 
   const handleSelectedImages = useCallback(
     async (files: File[]) => {
+      const loadId = inputLoadIdRef.current + 1;
+      inputLoadIdRef.current = loadId;
+      setInputBusy(true);
       inference.resetRunState(spreadsheet.rows.length);
-      inference.addLog(`Preparing ${files.length} image${files.length === 1 ? "" : "s"}.`, "info");
+      inference.addLog(
+        `Preparing ${files.length} image${files.length === 1 ? "" : "s"}.`,
+        "info",
+      );
 
       try {
         const parsed = await parseImageFiles(files);
+        if (inputLoadIdRef.current !== loadId) {
+          parsed.assets.forEach((asset) =>
+            URL.revokeObjectURL(asset.thumbnailUrl),
+          );
+          return;
+        }
         const nextRows = parsed.assets.map((asset) => ({
           filename: asset.fileName,
           response: "",
@@ -146,23 +169,19 @@ export default function App() {
         );
         parsed.warnings.forEach((warning) => inference.addLog(warning, "warn"));
       } catch (error) {
+        if (inputLoadIdRef.current !== loadId) return;
         inference.addLog(
-          error instanceof Error ? error.message : "Unknown image loading error.",
+          error instanceof Error
+            ? error.message
+            : "Unknown image loading error.",
           "error",
         );
+      } finally {
+        if (inputLoadIdRef.current === loadId) setInputBusy(false);
       }
     },
     [inference, spreadsheet],
   );
-
-  useEffect(() => {
-    try {
-      document.documentElement.setAttribute("data-theme", inference.theme);
-      localStorage.setItem("theme", inference.theme);
-    } catch {
-      // ignore
-    }
-  }, [inference.theme]);
 
   useEffect(() => {
     // Keep the browser tab title aligned with the active run progress.
@@ -174,14 +193,21 @@ export default function App() {
       const totalRows = Math.max(inference.stats.total, 0);
       const completedPct =
         totalRows > 0
-          ? Math.min(100, Math.round((inference.stats.processed / totalRows) * 100))
+          ? Math.min(
+              100,
+              Math.round((inference.stats.processed / totalRows) * 100),
+            )
           : 0;
       document.title = `${completedPct}% - ${APP_TITLE}`;
       return;
     }
 
     document.title = APP_TITLE;
-  }, [inference.processingState, inference.stats.processed, inference.stats.total]);
+  }, [
+    inference.processingState,
+    inference.stats.processed,
+    inference.stats.total,
+  ]);
 
   useEffect(() => {
     if (!shouldScrollPreviewRef.current) return;
@@ -204,7 +230,10 @@ export default function App() {
     });
   }, [inference.processingState, spreadsheet.previewRows.length]);
 
-  const remaining = Math.max(inference.stats.total - inference.stats.processed, 0);
+  const remaining = Math.max(
+    inference.stats.total - inference.stats.processed,
+    0,
+  );
 
   return (
     <div className={styles.shell}>
@@ -226,9 +255,11 @@ export default function App() {
             spreadsheetWarnings={spreadsheet.spreadsheetWarnings}
             responseColumnExists={spreadsheet.headers.includes("response")}
             disabled={
+              inputBusy ||
               inference.processingState === "running" ||
               inference.processingState === "paused"
             }
+            busy={inputBusy}
             onFileSelected={handleParsedSpreadsheet}
             onImagesSelected={handleSelectedImages}
             imageCount={spreadsheet.imageAssets.length}

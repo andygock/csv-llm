@@ -32,8 +32,8 @@ const statsHelp = (
       <code>output tokens</code> = tokens returned by the model
     </li>
     <li>
-      <code>cached tokens</code> = reused input tokens reported by the
-      Responses API
+      <code>cached tokens</code> = reused input tokens reported by the Responses
+      API
     </li>
     <li>
       <code>rows with usage</code> = rows that produced token or byte stats
@@ -93,7 +93,9 @@ export function StatsPanel({ tokenStats }: StatsPanelProps) {
       usedRowsWithDurations,
       avgDurationMs:
         usedRowsWithDurations > 0
-          ? Math.round((tokenStats.totalDurationMs ?? 0) / usedRowsWithDurations)
+          ? Math.round(
+              (tokenStats.totalDurationMs ?? 0) / usedRowsWithDurations,
+            )
           : 0,
       minDurationMs,
       maxDurationMs,
@@ -133,7 +135,10 @@ export function StatsPanel({ tokenStats }: StatsPanelProps) {
                 label="cached tokens"
                 value={tokenStats.totalCachedTokens}
               />
-              <StatPill label="rows with usage" value={summary.usedRowsWithUsage} />
+              <StatPill
+                label="rows with usage"
+                value={summary.usedRowsWithUsage}
+              />
               <StatPill label="tokens/row" value={summary.avgTokensPerRow} />
               <StatPill
                 label="token min/max"
@@ -141,7 +146,10 @@ export function StatsPanel({ tokenStats }: StatsPanelProps) {
               />
               <StatPill label="input bytes" value={tokenStats.totalBytesIn} />
               <StatPill label="output bytes" value={tokenStats.totalBytesOut} />
-              <StatPill label="total ms" value={tokenStats.totalDurationMs ?? 0} />
+              <StatPill
+                label="total ms"
+                value={tokenStats.totalDurationMs ?? 0}
+              />
               <StatPill label="ms/row" value={summary.avgDurationMs} />
               <StatPill
                 label="duration min/max"

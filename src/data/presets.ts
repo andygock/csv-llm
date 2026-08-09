@@ -81,8 +81,7 @@ export const SYSTEM_PROMPT_PRESETS: PromptPreset[] = mergePromptPresets(
 export const DEFAULT_SYSTEM_PROMPT_PRESET =
   CUSTOM_SYSTEM_PROMPT_PRESETS[0] ?? SYSTEM_PROMPT_PRESETS[0];
 
-export const DEFAULT_SYSTEM_PROMPT =
-  DEFAULT_SYSTEM_PROMPT_PRESET?.value ?? "";
+export const DEFAULT_SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT_PRESET?.value ?? "";
 
 export const FORMATTER_PRESETS: FormatterPreset[] = [
   {
